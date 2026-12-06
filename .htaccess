@@ -1,6 +1,20 @@
 # Shreeji Instruments — Root Apache Configuration
 # Requires mod_headers and mod_rewrite to be enabled (default on XAMPP).
 
+# --- Custom Error Documents ---
+<If "%{HTTP_HOST} =~ /^(localhost|127\.0\.0\.1)(:\d+)?$/">
+    ErrorDocument 500 /calibration(v3)/error_50x.php
+    ErrorDocument 502 /calibration(v3)/error_50x.php
+    ErrorDocument 503 /calibration(v3)/error_50x.php
+    ErrorDocument 504 /calibration(v3)/error_50x.php
+</If>
+<Else>
+    ErrorDocument 500 /error_50x.php
+    ErrorDocument 502 /error_50x.php
+    ErrorDocument 503 /error_50x.php
+    ErrorDocument 504 /error_50x.php
+</Else>
+
 # --- Block direct access to sensitive files ---
 # setup.php is blocked once the DB is initialised.
 # To re-run setup: temporarily remove setup.php from this list, then add it back.

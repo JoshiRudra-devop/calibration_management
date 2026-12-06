@@ -4,6 +4,8 @@
 // Edit these values to match your XAMPP / hosting environment
 // ============================================================
 
+require_once __DIR__ . '/error_page.php';
+
 // --- Load .env (secrets override) ---
 // Create a .env file in the project root (see .env.example).
 // Values in .env take precedence over the defaults below.
@@ -21,11 +23,29 @@ $_isLocal  = in_array($_httpHost, ['localhost', '127.0.0.1', '::1'])
              || str_ends_with(explode(':', $_httpHost)[0], '.local')
              || (php_sapi_name() === 'cli' && empty($_httpHost));
 
+define('SHREEJI_DEBUG', $_isLocal);
+
 define('DB_HOST',     $_isLocal ? '127.0.0.1' : ($_env['DB_HOST'] ?? 'localhost'));
 define('DB_USER',     $_isLocal ? 'root'      : ($_env['DB_USER'] ?? 'root'));
 define('DB_PASS',     $_isLocal ? ''          : ($_env['DB_PASS'] ?? ''));
 define('DB_NAME',     $_isLocal ? 'shreeji_instruments' : ($_env['DB_NAME'] ?? 'shreeji_instruments'));
 define('DB_PORT',     (int)($_env['DB_PORT'] ?? 3306));
+
+// --- Global Uncaught Exception Handler ---
+set_exception_handler(function (Throwable $ex) {
+    error_log('Uncaught Exception: ' . $ex->getMessage() . ' in ' . $ex->getFile() . ':' . $ex->getLine());
+    if (function_exists('renderErrorPage')) {
+        renderErrorPage(
+            'System Error Occurred',
+            'An unexpected error occurred while processing your request. Our team has been notified.',
+            $ex,
+            500
+        );
+    } else {
+        http_response_code(500);
+        die('System Error Occurred');
+    }
+});
 
 // --- Cloudinary ---
 define('CLOUDINARY_CLOUD_NAME',    $_env['CLOUDINARY_CLOUD_NAME']    ?? getenv('CLOUDINARY_CLOUD_NAME')    ?? '');
@@ -35,6 +55,11 @@ define('CLOUDINARY_UPLOAD_PRESET', $_env['CLOUDINARY_UPLOAD_PRESET'] ?? getenv('
 
 // --- App ---
 define('APP_NAME',    $_env['APP_NAME']    ?? 'Calibration Management System');
+
+// --- Support Contact (Error Pages) ---
+define('SUPPORT_NAME',  $_env['SUPPORT_NAME']  ?? 'Shreeji Instruments Support');
+define('SUPPORT_PHONE', $_env['SUPPORT_PHONE'] ?? '+91 99049 04610');
+define('SUPPORT_EMAIL', $_env['SUPPORT_EMAIL'] ?? 'info@shreejiinstruments.com');
 
 // Certificate Specific Config
 define('CERT_COMPANY_NAME',     $_env['CERT_COMPANY_NAME']     ?? 'CALIBRATION MANAGEMENT SYSTEM');
@@ -139,6 +164,7 @@ function getDB(): PDO {
                     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                     PDO::ATTR_EMULATE_PREPARES   => false,
+                    PDO::ATTR_TIMEOUT            => 3,
                 ]);
                 return $pdo;
             } catch (PDOException $e) {
@@ -147,8 +173,17 @@ function getDB(): PDO {
         }
 
         error_log('DB connection failed: ' . ($lastException ? $lastException->getMessage() : 'Unknown error'));
-        http_response_code(500);
-        die(json_encode(['success' => false, 'message' => 'Database connection failed. Please contact support.']));
+        if (function_exists('renderErrorPage')) {
+            renderErrorPage(
+                'Database Connection Failed',
+                'Unable to establish a connection to the database server. Please check database server status or try again shortly.',
+                $lastException,
+                500
+            );
+        } else {
+            http_response_code(500);
+            die(json_encode(['success' => false, 'message' => 'Database connection failed. Please contact support.']));
+        }
     }
     return $pdo;
 }
