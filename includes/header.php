@@ -369,11 +369,12 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
 
 <?php if (!$isEmbed): ?>
   <?php
-    $currentScript = $_SERVER['SCRIPT_FILENAME'] ?? '';
-    $scriptModTime = (file_exists($currentScript)) ? filemtime($currentScript) : time();
-    $jsFile        = __DIR__ . '/../assets/js/general-v3.js';
-    $jsModTime     = (file_exists($jsFile)) ? filemtime($jsFile) : time();
-    $pageUpdateToken = max($scriptModTime, $jsModTime);
+    $currentScript  = $_SERVER['SCRIPT_FILENAME'] ?? '';
+    $resolvedScript = $currentScript !== '' ? realpath($currentScript) : false;
+    $pageUpdateToken = ($resolvedScript !== false && is_file($resolvedScript))
+        ? (hash_file('sha256', $resolvedScript) ?: '')
+        : '';
+    $pageScriptId = $_SERVER['SCRIPT_NAME'] ?? ($_SERVER['PHP_SELF'] ?? '');
   ?>
   <!-- Page Update Notification Bar -->
   <div id="pageUpdateNotificationBar" class="page-update-bar" style="display: none;">
@@ -385,9 +386,8 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
   </div>
   <script>
     (function() {
-      const pageToken = '<?= $pageUpdateToken ?>';
-      const storageKey = 'page_update_seen_' + window.location.pathname;
-      const lastSeen = localStorage.getItem(storageKey);
+      const pageToken = <?= json_encode($pageUpdateToken) ?>;
+      const scriptId = <?= json_encode($pageScriptId) ?>;
 
       window.dismissPageUpdateBar = function() {
         const bar = document.getElementById('pageUpdateNotificationBar');
@@ -397,12 +397,24 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
         }
       };
 
-      if (lastSeen !== pageToken) {
+      if (!pageToken || !scriptId) return;
+
+      const storageKey = 'page_code_hash_' + scriptId;
+      let lastSeen = null;
+      try {
+        lastSeen = localStorage.getItem(storageKey);
+      } catch (e) {
+        return;
+      }
+
+      if (lastSeen === null) {
+        try { localStorage.setItem(storageKey, pageToken); } catch (e) {}
+      } else if (lastSeen !== pageToken) {
         document.addEventListener('DOMContentLoaded', function() {
           const bar = document.getElementById('pageUpdateNotificationBar');
           if (bar) {
             bar.style.display = 'flex';
-            localStorage.setItem(storageKey, pageToken);
+            try { localStorage.setItem(storageKey, pageToken); } catch (e) {}
           }
         });
       }
