@@ -28,7 +28,7 @@ define('SHREEJI_DEBUG', $_isLocal);
 define('DB_HOST',     $_isLocal ? '127.0.0.1' : ($_env['DB_HOST'] ?? 'localhost'));
 define('DB_USER',     $_isLocal ? 'root'      : ($_env['DB_USER'] ?? 'root'));
 define('DB_PASS',     $_isLocal ? ''          : ($_env['DB_PASS'] ?? ''));
-define('DB_NAME',     $_isLocal ? 'shreeji_instruments' : ($_env['DB_NAME'] ?? 'shreeji_instruments'));
+define('DB_NAME',     !empty($_env['DB_NAME']) ? $_env['DB_NAME'] : 'shreeji_instruments');
 define('DB_PORT',     (int)($_env['DB_PORT'] ?? 3306));
 
 // --- Global Uncaught Exception Handler ---
@@ -145,13 +145,31 @@ function getDB(): PDO {
                 'port' => 3306,
                 'user' => 'root',
                 'pass' => '',
-                'name' => 'shreeji_instruments',
+                'name' => DB_NAME,
             ];
             $configsToTry[] = [
                 'host' => 'localhost',
                 'port' => 3306,
                 'user' => 'root',
                 'pass' => '',
+                'name' => DB_NAME,
+            ];
+            if (DB_NAME !== 'shreeji_instruments') {
+                $configsToTry[] = [
+                    'host' => '127.0.0.1',
+                    'port' => 3306,
+                    'user' => 'root',
+                    'pass' => '',
+                    'name' => 'shreeji_instruments',
+                ];
+            }
+        } elseif (DB_NAME !== 'shreeji_instruments') {
+            // Local XAMPP fallback if default shreeji_instruments DB is used instead of .env DB_NAME
+            $configsToTry[] = [
+                'host' => DB_HOST,
+                'port' => DB_PORT,
+                'user' => DB_USER,
+                'pass' => DB_PASS,
                 'name' => 'shreeji_instruments',
             ];
         }
