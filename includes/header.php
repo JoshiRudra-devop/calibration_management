@@ -455,7 +455,7 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
 <?php if ($isEmbed): ?>
   <!-- Embed Mode specific overrides -->
   <style>
-    .nav-sidebar, .nav-sidebar-toggle, footer, .back-button, .side-dock { display: none !important; }
+    .nav-sidebar, .nav-sidebar-toggle, .mobile-nav-toggle, .mobile-nav-drawer, .mobile-nav-backdrop, footer, .back-button, .side-dock { display: none !important; }
     body { background: #ffffff !important; padding: 1.5rem !important; min-height: auto !important; padding-bottom: 0 !important; }
     .page-wrapper, .container { margin: 0 !important; padding: 0 !important; max-width: 100% !important; box-shadow: none !important; background: transparent !important; }
     .form-card, .card { box-shadow: none !important; border: none !important; padding: 1rem 0 !important; }
@@ -510,7 +510,66 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
         </a>
       <?php endif; ?>
     </div>
+    <button type="button" class="mobile-nav-toggle" id="mobileNavToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobileNavDrawer">
+      <i class="fas fa-bars"></i>
+    </button>
   </header>
+
+  <!-- ── Mobile Slide-Out Navigation Sidebar ──────────────────── -->
+  <div class="mobile-nav-backdrop" id="mobileNavBackdrop"></div>
+  <aside class="mobile-nav-drawer" id="mobileNavDrawer" aria-hidden="true">
+    <div class="mobile-nav-drawer__head">
+      <div class="mobile-nav-drawer__brand">
+        <img src="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/../assets/images/brand-logo.png') ?>" alt="Calibration Management System Logo">
+        <span>Menu</span>
+      </div>
+      <button type="button" class="mobile-nav-drawer__close" id="mobileNavClose" aria-label="Close navigation menu">&times;</button>
+    </div>
+    <nav class="mobile-nav-drawer__links">
+      <a href="<?= APP_URL ?>/verify.php" class="mobile-nav-drawer__link <?= ($activePage === 'verify') ? 'active' : '' ?>">
+        <i class="fas fa-qrcode"></i> Verify Certificate
+      </a>
+      <?php if (!empty($_SESSION['user_id'])): ?>
+        <a href="<?= APP_URL ?>/master_instruments_manager.php" class="mobile-nav-drawer__link <?= ($activePage === 'master_instruments') ? 'active' : '' ?>">
+          <i class="fas fa-tools"></i> Master Instruments
+        </a>
+        <a href="<?= APP_URL ?>/dashboard.php" class="mobile-nav-drawer__link <?= ($activePage === 'dashboard') ? 'active' : '' ?>">
+          <i class="fas fa-chart-line"></i> Dashboard
+        </a>
+        <a href="<?= APP_URL ?>/settings.php" class="mobile-nav-drawer__link <?= ($activePage === 'settings') ? 'active' : '' ?>">
+          <i class="fas fa-cog"></i> Settings
+        </a>
+      <?php else: ?>
+        <a href="<?= APP_URL ?>/login.php" class="mobile-nav-drawer__link mobile-nav-drawer__link--logout <?= ($activePage === 'login') ? 'active' : '' ?>">
+          <i class="fas fa-sign-in-alt"></i> Login
+        </a>
+      <?php endif; ?>
+    </nav>
+  </aside>
+  <script>
+    (function() {
+      const toggle = document.getElementById('mobileNavToggle');
+      const drawer = document.getElementById('mobileNavDrawer');
+      const backdrop = document.getElementById('mobileNavBackdrop');
+      const closeBtn = document.getElementById('mobileNavClose');
+      if (!toggle || !drawer || !backdrop) return;
+
+      function setOpen(isOpen) {
+        drawer.classList.toggle('open', isOpen);
+        backdrop.classList.toggle('open', isOpen);
+        drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+        toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
+
+      toggle.addEventListener('click', () => setOpen(!drawer.classList.contains('open')));
+      backdrop.addEventListener('click', () => setOpen(false));
+      if (closeBtn) closeBtn.addEventListener('click', () => setOpen(false));
+      drawer.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setOpen(false)));
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawer.classList.contains('open')) setOpen(false);
+      });
+    })();
+  </script>
 <?php endif; ?>
 
 <?php if (!empty($_SESSION['user_id']) && !empty($expiringMasters) && strpos($_SERVER['PHP_SELF'] ?? '', 'master_instruments_manager.php') === false): ?>

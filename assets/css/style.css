@@ -1060,14 +1060,159 @@ body {
   margin-top: 5px;
 }
 
-@media (max-width: 768px) {
+/* ── Mobile Slide-Out Navbar Sidebar ── */
+.top-brand-header__left {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.top-brand-header__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mobile-nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 8px !important;
+  font-size: 1.15rem;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.mobile-nav-toggle:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.mobile-nav-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 30, 25, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 10050;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  border-radius: 0 !important;
+}
+.mobile-nav-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mobile-nav-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(290px, 84vw);
+  background: linear-gradient(160deg, var(--primary) 0%, var(--primary-dk) 100%);
+  color: #ffffff;
+  z-index: 10060;
+  display: flex;
+  flex-direction: column;
+  padding: 1.15rem 1rem 1.5rem;
+  box-shadow: -6px 0 28px rgba(0, 0, 0, 0.28);
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow-y: auto;
+  border-radius: 0 !important;
+}
+.mobile-nav-drawer.open {
+  transform: translateX(0);
+}
+.mobile-nav-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.9rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+}
+.mobile-nav-drawer__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+.mobile-nav-drawer__brand img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50% !important;
+  border: 1.5px solid #ffffff;
+  object-fit: cover;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+.mobile-nav-drawer__close {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px !important;
+  width: 34px;
+  height: 34px;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-nav-drawer__close:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+.mobile-nav-drawer__links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.mobile-nav-drawer__link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 8px !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  text-decoration: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.mobile-nav-drawer__link:hover,
+.mobile-nav-drawer__link.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff !important;
+}
+.mobile-nav-drawer__link--logout {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffccbc !important;
+}
+
+@media (max-width: 992px) {
   .top-brand-header {
-    height: auto;
-    min-height: 54px;
-    padding: 0.5rem 0.85rem;
-    flex-wrap: wrap;
-    gap: 0.45rem;
+    height: 56px;
+    padding: 0 0.85rem;
+    gap: 0.65rem;
+    flex-wrap: nowrap;
   }
+  .top-brand-header__right {
+    display: none !important;
+  }
+  .mobile-nav-toggle {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 768px) {
   .top-brand-header__logo {
     width: 30px;
     height: 30px;
@@ -1075,16 +1220,6 @@ body {
   .top-brand-header__title {
     font-size: 0.95rem;
     letter-spacing: 0.2px;
-  }
-  .top-brand-header__right {
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.85rem;
-    font-size: 0.78rem;
-  }
-  .top-brand-header__link,
-  .top-brand-header__logout {
-    margin-right: 0 !important;
   }
   .bottom-nav-bar__btn {
     font-size: 0.68rem;
