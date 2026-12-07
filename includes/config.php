@@ -219,6 +219,148 @@ function jsonResponse(bool $success, string $message, array $data = [], int $sta
     exit;
 }
 
+// --- Client IP, Device & Reference Location Helpers ---
+function getClientIp(): string {
+    $candidates = [];
+    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP'])) {
+        $candidates[] = trim((string)$_SERVER['HTTP_CF_CONNECTING_IP']);
+    }
+    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        foreach (explode(',', (string)$_SERVER['HTTP_X_FORWARDED_FOR']) as $part) {
+            $candidates[] = trim($part);
+        }
+    }
+    if (!empty($_SERVER['REMOTE_ADDR'])) {
+        $candidates[] = trim((string)$_SERVER['REMOTE_ADDR']);
+    }
+    foreach ($candidates as $ip) {
+        if (str_starts_with($ip, '::ffff:')) {
+            $ip = substr($ip, 7);
+        }
+        if (filter_var($ip, FILTER_VALIDATE_IP)) {
+            return $ip;
+        }
+    }
+    return '0.0.0.0';
+}
+
+function getForwardedFor(): ?string {
+    $fwd = trim((string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+    return $fwd !== '' ? substr($fwd, 0, 255) : null;
+}
+
+function parseDeviceInfo(?string $userAgent = null): string {
+    $ua = trim((string)($userAgent ?? ($_SERVER['HTTP_USER_AGENT'] ?? '')));
+    if ($ua === '') {
+        return 'Unknown Device';
+    }
+
+    $deviceType = 'Desktop';
+    if (preg_match('/iPad|Tablet|PlayBook|Silk/i', $ua) || (preg_match('/Android/i', $ua) && !preg_match('/Mobile/i', $ua))) {
+        $deviceType = 'Tablet';
+    } elseif (preg_match('/Mobile|iPhone|iPod|Android.*Mobile|BlackBerry|IEMobile|Opera Mini/i', $ua)) {
+        $deviceType = 'Mobile';
+    } elseif (preg_match('/bot|crawl|spider|curl|wget|python|php/i', $ua)) {
+        $deviceType = 'Automated / CLI';
+    }
+
+    $os = 'Unknown OS';
+    if (preg_match('/iPhone/i', $ua)) {
+        $os = 'iPhone (iOS)';
+    } elseif (preg_match('/iPad/i', $ua)) {
+        $os = 'iPad (iPadOS)';
+    } elseif (preg_match('/Android\s*([0-9.]+)?/i', $ua, $m)) {
+        $os = 'Android' . (!empty($m[1]) ? ' ' . $m[1] : '');
+    } elseif (preg_match('/Windows NT 10\.0/i', $ua)) {
+        $os = 'Windows 10/11';
+    } elseif (preg_match('/Windows/i', $ua)) {
+        $os = 'Windows';
+    } elseif (preg_match('/Mac OS X/i', $ua)) {
+        $os = 'macOS';
+    } elseif (preg_match('/Linux/i', $ua)) {
+        $os = 'Linux';
+    }
+
+    $browser = 'Browser';
+    if (preg_match('/Edg(?:A|iOS)?\/([0-9.]+)/i', $ua)) {
+        $browser = 'Edge';
+    } elseif (preg_match('/OPR\/|Opera/i', $ua)) {
+        $browser = 'Opera';
+    } elseif (preg_match('/CriOS\/|Chrome\/([0-9.]+)/i', $ua) && !preg_match('/Edg/i', $ua)) {
+        $browser = 'Chrome';
+    } elseif (preg_match('/FxiOS\/|Firefox\//i', $ua)) {
+        $browser = 'Firefox';
+    } elseif (preg_match('/Safari\//i', $ua) && !preg_match('/Chrome|CriOS|Edg/i', $ua)) {
+        $browser = 'Safari';
+    } elseif (preg_match('/curl/i', $ua)) {
+        $browser = 'cURL';
+    }
+
+    return "{$deviceType} • {$os} • {$browser}";
+}
+
+function resolveIpLocation(string $ip, ?string $tzHint = null): string {
+    $tzSuffix = ($tzHint && preg_match('/^[A-Za-z0-9_\/+-]{2,60}$/', $tzHint)) ? " ({$tzHint})" : '';
+    if ($ip === '' || $ip === '0.0.0.0' || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        return 'Localhost / Private Network' . $tzSuffix;
+    }
+
+    $cacheDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_geo';
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0700, true);
+    }
+    $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . md5($ip) . '.json';
+    if (is_file($cacheFile) && (time() - @filemtime($cacheFile)) < 604800) {
+        $cached = json_decode((string)@file_get_contents($cacheFile), true);
+        if (!empty($cached['label'])) {
+            return (string)$cached['label'] . ($tzSuffix && !str_contains((string)$cached['label'], $tzHint) ? $tzSuffix : '');
+        }
+    }
+
+    $label = '';
+    try {
+        $url = 'http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country,regionName,city,isp';
+        $raw = null;
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 800);
+            curl_setopt($ch, CURLOPT_TIMEOUT_MS, 1200);
+            $raw = curl_exec($ch);
+            curl_close($ch);
+        } else {
+            $ctx = stream_context_create(['http' => ['timeout' => 1.2]]);
+            $raw = @file_get_contents($url, false, $ctx);
+        }
+        if ($raw) {
+            $geo = json_decode((string)$raw, true);
+            if (is_array($geo) && ($geo['status'] ?? '') === 'success') {
+                $parts = array_filter([
+                    trim((string)($geo['city'] ?? '')),
+                    trim((string)($geo['regionName'] ?? '')),
+                    trim((string)($geo['country'] ?? '')),
+                ]);
+                $label = implode(', ', $parts);
+                if (!empty($geo['isp'])) {
+                    $label .= ($label !== '' ? ' • ' : '') . trim((string)$geo['isp']);
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        // Fallback silently
+    }
+
+    if ($label === '' && !empty($_SERVER['HTTP_CF_IPCOUNTRY'])) {
+        $label = 'Country: ' . clean((string)$_SERVER['HTTP_CF_IPCOUNTRY']);
+    }
+    if ($label === '') {
+        $label = 'Public IP (' . $ip . ')';
+    }
+
+    @file_put_contents($cacheFile, json_encode(['label' => $label, 'ts' => time()]));
+    return $label . ($tzSuffix && !str_contains($label, (string)$tzHint) ? $tzSuffix : '');
+}
+
 // --- Sanitize ---
 function clean(string $val): string {
     return htmlspecialchars(strip_tags(trim($val)));
@@ -226,15 +368,53 @@ function clean(string $val): string {
 
 // --- Auth check ---
 function requireLogin(): void {
+    $isApiCall = isset($_SERVER['HTTP_X_REQUESTED_WITH'])
+        || isset($_SERVER['HTTP_X_CSRF_TOKEN'])
+        || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+
     if (empty($_SESSION['user_id'])) {
-        $isApiCall = isset($_SERVER['HTTP_X_REQUESTED_WITH'])
-            || isset($_SERVER['HTTP_X_CSRF_TOKEN'])
-            || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
         if ($isApiCall) {
             jsonResponse(false, 'Unauthorised', [], 401);
         }
         header('Location: ' . APP_URL . '/login.php');
         exit;
+    }
+
+    $now = time();
+    if (empty($_SESSION['_last_seen_ping']) || ($now - (int)$_SESSION['_last_seen_ping']) >= 60) {
+        $_SESSION['_last_seen_ping'] = $now;
+        try {
+            $db = getDB();
+            $stmt = $db->prepare("SELECT id, name, phone, email, role, active FROM users WHERE id = ? LIMIT 1");
+            $stmt->execute([(int)$_SESSION['user_id']]);
+            $u = $stmt->fetch();
+            if (!$u || (int)$u['active'] !== 1) {
+                $_SESSION = [];
+                @session_destroy();
+                if ($isApiCall) {
+                    jsonResponse(false, 'Account disabled or not found.', [], 401);
+                }
+                header('Location: ' . APP_URL . '/login.php');
+                exit;
+            }
+            $_SESSION['user'] = [
+                'id'       => (int)$u['id'],
+                'name'     => $u['name'],
+                'phone'    => $u['phone'],
+                'email'    => $u['email'] ?? '',
+                'role'     => $u['role'],
+                'login_ip' => $_SESSION['user']['login_ip'] ?? getClientIp(),
+            ];
+            $ip = getClientIp();
+            try {
+                $db->prepare("UPDATE users SET last_seen_ip = ?, last_seen_at = ? WHERE id = ?")
+                   ->execute([$ip, date('Y-m-d H:i:s'), (int)$u['id']]);
+            } catch (PDOException $e) {
+                // Schema columns may not exist before first migration
+            }
+        } catch (Throwable $e) {
+            // Do not break requests on transient tracking error
+        }
     }
 }
 

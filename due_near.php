@@ -7,6 +7,7 @@ $activePage = 'due_near';
 include __DIR__ . '/includes/header.php';
 
 $db = getDB();
+$isAdmin = (($_SESSION['user']['role'] ?? '') === 'admin');
 
 // ── Date range / status filter ────────────────────────────
 $rangeFilter = $_GET['range'] ?? '30';   // days ahead, or 'overdue', 'all'
@@ -104,14 +105,16 @@ $certs = $stmt->fetchAll();
               <th style="padding: 1rem 0.75rem;">Calibration Date</th>
               <th style="padding: 1rem 0.75rem;">Next Due Date</th>
               <th style="padding: 1rem 0.75rem;">Status</th>
-              <th style="padding: 1rem 0.75rem;">Created / Modified</th>
+              <?php if ($isAdmin): ?>
+                <th style="padding: 1rem 0.75rem;">Created / Modified</th>
+              <?php endif; ?>
               <th style="padding: 1rem 0.75rem; text-align: right;">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($certs)): ?>
               <tr>
-                <td colspan="8" style="padding: 3rem; text-align: center; color: var(--text-lt);">
+                <td colspan="<?= $isAdmin ? 8 : 7 ?>" style="padding: 3rem; text-align: center; color: var(--text-lt);">
                   <div style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.3;"><i class="fas fa-calendar-check"></i></div>
                   <p style="margin-bottom: 0px; font-weight: 500;">All certificates are up to date! No recalibrations due within 30 days.</p>
                 </td>
@@ -142,10 +145,12 @@ $certs = $stmt->fetchAll();
                   <td style="padding: 1rem 0.75rem;"><?= date('d/m/Y', strtotime($cert['calibration_date'])) ?></td>
                   <td style="padding: 1rem 0.75rem; font-weight: 600; color: <?= $days < 0 ? 'var(--danger)' : 'inherit' ?>;"><?= date('d/m/Y', strtotime($cert['next_due_date'])) ?></td>
                   <td style="padding: 1rem 0.75rem;"><?= $badge ?></td>
-                  <td style="padding: 1rem 0.75rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
-                    <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
-                    <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
-                  </td>
+                  <?php if ($isAdmin): ?>
+                    <td style="padding: 1rem 0.75rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
+                      <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
+                      <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
+                    </td>
+                  <?php endif; ?>
                   <td style="padding: 1rem 0.75rem; text-align: right;">
                     <div style="display: inline-flex; gap: 0.6rem;">
                       <?php if ($cert['pdf_url']): ?>
@@ -166,7 +171,7 @@ $certs = $stmt->fetchAll();
               
               <!-- Client-side No Results row -->
               <tr id="noDueFoundRow" style="display: none;">
-                <td colspan="8" style="padding: 3rem; text-align: center; color: var(--text-lt);">
+                <td colspan="<?= $isAdmin ? 8 : 7 ?>" style="padding: 3rem; text-align: center; color: var(--text-lt);">
                   <div style="font-size: 2.5rem; margin-bottom: 0.5rem; opacity: 0.3;"><i class="fas fa-search-minus"></i></div>
                   <p>No matching certificates found.</p>
                 </td>

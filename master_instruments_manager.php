@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/master_instruments.php';
+require_once __DIR__ . '/includes/audit.php';
 requireLogin();
 
 $db = getDB();
@@ -58,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+        logAudit($_SESSION['user_id'] ?? null, 'MASTER_UPDATE', 'master_instruments', null, ['updated_slugs' => array_keys($mastersData)], 'Updated master instrument calibration details', $db);
         $message = 'Master Instrument Calibration details updated successfully! All certificates will now use these updated details.';
     }
 }

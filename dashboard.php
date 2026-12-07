@@ -7,6 +7,7 @@ $activePage = 'dashboard';
 include __DIR__ . '/includes/header.php';
 
 $db = getDB();
+$isAdmin = (($_SESSION['user']['role'] ?? '') === 'admin');
 
 // Fetch all dashboard statistics in 1 consolidated fast query
 $stats = $db->query("
@@ -377,14 +378,16 @@ $certs = $stmt->fetchAll();
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Instrument</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Calibration Date</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Next Due Date</th>
-              <th style="padding: 1rem; text-align: left; font-weight: 600;">Created / Modified</th>
+              <?php if ($isAdmin): ?>
+                <th style="padding: 1rem; text-align: left; font-weight: 600;">Created / Modified</th>
+              <?php endif; ?>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($certs)): ?>
               <tr>
-                <td colspan="8" style="padding: 2rem; text-align: center; color: var(--text-lt);">No certificates found matching these filters.</td>
+                <td colspan="<?= $isAdmin ? 8 : 7 ?>" style="padding: 2rem; text-align: center; color: var(--text-lt);">No certificates found matching these filters.</td>
               </tr>
             <?php else: ?>
               <?php foreach ($certs as $cert): 
@@ -400,10 +403,12 @@ $certs = $stmt->fetchAll();
                     <?= date('M d, Y', strtotime($cert['next_due_date'])) ?>
                     <?= $isOverdue ? ' <span style="font-size:0.75rem; background:#fee2e2; color:#dc2626; padding:0.15rem 0.45rem; border-radius:4px; margin-left:4px;">OVERDUE</span>' : '' ?>
                   </td>
-                  <td style="padding: 1rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
-                    <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
-                    <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
-                  </td>
+                  <?php if ($isAdmin): ?>
+                    <td style="padding: 1rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
+                      <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
+                      <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
+                    </td>
+                  <?php endif; ?>
                   <td style="padding: 1rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
                     <?php if ($cert['pdf_url']): ?>
                       <a href="api/proxy_pdf.php?url=<?= urlencode($cert['pdf_url']) ?>" target="_blank" style="color: var(--accent); font-weight: 600; text-decoration: underline; font-size: 0.85rem;">View PDF</a>

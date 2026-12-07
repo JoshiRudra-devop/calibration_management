@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/audit.php';
 requireLogin();
 
 $pageTitle  = 'Settings – Calibration Management System';
@@ -38,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $newHash = password_hash($new, PASSWORD_BCRYPT, ['cost' => 12]);
             $update = $db->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
             $update->execute([$newHash, $userId]);
+            logAudit((int)$userId, 'PASSWORD_CHANGE', 'users', (int)$userId, null, "User #{$userId} changed their password", $db);
             $pwSuccess = "Password changed successfully! ✨";
         }
     }
@@ -76,6 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     
     if ($imgError === '') {
         if ($uploadedCount > 0) {
+            logAudit($_SESSION['user_id'] ?? null, 'TEMPLATE_IMAGES_UPDATE', 'assets', null, ['count' => $uploadedCount], "Updated {$uploadedCount} certificate template image(s)", $db);
             $imgSuccess = "$uploadedCount template image(s) updated successfully! ✨";
         } else {
             $imgError = "Please select at least one image to upload.";

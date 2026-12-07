@@ -5,10 +5,12 @@
 // ============================================================
 $isEmbedded = isset($_GET['embed']) && $_GET['embed'] === 'true';
 ?>
+<?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
 <div id="certTimestampMeta" style="display: none; flex-wrap: wrap; gap: 0.75rem 1.5rem; align-items: center; justify-content: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.65rem 1rem; margin: 1rem 0; font-size: 0.82rem; color: #334155;">
   <span><i class="fas fa-calendar-plus" style="color: #00796b; margin-right: 0.35rem;"></i><strong>Created:</strong> <span id="certCreatedAtText">—</span></span>
   <span><i class="fas fa-clock" style="color: #00796b; margin-right: 0.35rem;"></i><strong>Last Modified:</strong> <span id="certUpdatedAtText">—</span></span>
 </div>
+<?php endif; ?>
 
 <div class="unsaved-reminder" id="unsavedReminder" <?= $isEmbedded ? 'style="display: none !important;"' : '' ?>>
   <span>⚠️ Please save your certificate before leaving this page.</span>

@@ -36,7 +36,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['cert'])) {
         $stmt = $db->prepare("
             SELECT c.cert_number, c.party_name, c.site_location,
                    c.calibration_date, c.next_due_date, c.pdf_url,
-                   c.created_at, c.updated_at,
                    it.label AS instrument_label
             FROM   certificates c
             JOIN   instrument_types it ON it.id = c.instrument_type_id
@@ -80,7 +79,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $db->prepare("
                     SELECT c.cert_number, c.party_name, c.site_location,
                            c.calibration_date, c.next_due_date, c.pdf_url,
-                           c.created_at, c.updated_at,
                            it.label AS instrument_label
                     FROM   certificates c
                     JOIN   instrument_types it ON it.id = c.instrument_type_id
@@ -428,22 +426,6 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
             <?= !empty($result['next_due_date'])
                 ? date('d M Y', strtotime($result['next_due_date']))
                 : '—' ?>
-          </div>
-        </div>
-        <div class="detail-item">
-          <label>Created At</label>
-          <div class="value">
-            <?= !empty($result['created_at'])
-                ? date('d M Y, h:i A', strtotime($result['created_at']))
-                : '—' ?>
-          </div>
-        </div>
-        <div class="detail-item">
-          <label>Last Modified</label>
-          <div class="value">
-            <?= !empty($result['updated_at'])
-                ? date('d M Y, h:i A', strtotime($result['updated_at']))
-                : (!empty($result['created_at']) ? date('d M Y, h:i A', strtotime($result['created_at'])) : '—') ?>
           </div>
         </div>
       </div>

@@ -495,6 +495,11 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
         <i class="fas fa-qrcode"></i> Verify Certificate
       </a>
       <?php if (!empty($_SESSION['user_id'])): ?>
+        <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
+          <a href="<?= APP_URL ?>/admin.php" class="top-brand-header__link" style="margin-right: 1.25rem; color: #fef08a !important; font-weight: 700;">
+            <i class="fas fa-shield-alt"></i> Admin Panel
+          </a>
+        <?php endif; ?>
         <a href="<?= APP_URL ?>/master_instruments_manager.php" class="top-brand-header__link" style="margin-right: 1.25rem;">
           <i class="fas fa-tools"></i> Master Instruments
         </a>
@@ -530,6 +535,11 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
         <i class="fas fa-qrcode"></i> Verify Certificate
       </a>
       <?php if (!empty($_SESSION['user_id'])): ?>
+        <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
+          <a href="<?= APP_URL ?>/admin.php" class="mobile-nav-drawer__link <?= ($activePage === 'admin') ? 'active' : '' ?>" style="color: #fef08a !important;">
+            <i class="fas fa-shield-alt"></i> Admin Panel
+          </a>
+        <?php endif; ?>
         <a href="<?= APP_URL ?>/master_instruments_manager.php" class="mobile-nav-drawer__link <?= ($activePage === 'master_instruments') ? 'active' : '' ?>">
           <i class="fas fa-tools"></i> Master Instruments
         </a>

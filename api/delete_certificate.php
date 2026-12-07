@@ -39,7 +39,7 @@ if ($certId <= 0) {
 $db = getDB();
 
 try {
-    // Fetch cert details for audit / verification
+    // Fetch cert details & save full version snapshot before deletion
     $stmt = $db->prepare("SELECT id, cert_number, party_name FROM certificates WHERE id = ?");
     $stmt->execute([$certId]);
     $cert = $stmt->fetch();
@@ -48,16 +48,23 @@ try {
         jsonResponse(false, 'Certificate not found or already deleted');
     }
 
+    saveCertificateVersion($db, $certId, 'before_delete', $_SESSION['user_id'] ?? null);
+
     // Delete certificate from database (cascade deletes ctm_readings, cube_serials)
     $delStmt = $db->prepare("DELETE FROM certificates WHERE id = ?");
     $delStmt->execute([$certId]);
 
     // Audit log
     if (function_exists('logAudit')) {
-        logAudit($_SESSION['user_id'] ?? 0, 'DELETE_CERTIFICATE', 'certificates', $certId, [
-            'cert_number' => $cert['cert_number'],
-            'party_name'  => $cert['party_name']
-        ]);
+        logAudit(
+            $_SESSION['user_id'] ?? null,
+            'CERT_DELETE',
+            'certificates',
+            $certId,
+            ['cert_number' => $cert['cert_number'], 'party_name' => $cert['party_name']],
+            "Deleted certificate {$cert['cert_number']} (#{$certId})",
+            $db
+        );
     }
 
     jsonResponse(true, 'Certificate deleted successfully', ['deleted_id' => $certId, 'cert_number' => $cert['cert_number']]);

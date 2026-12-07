@@ -202,6 +202,9 @@ try {
     $now = date('Y-m-d H:i:s');
 
     if ($isUpdate) {
+        // Save full pre-modification snapshot so Admin can inspect & rollback anytime
+        saveCertificateVersion($db, $certId, 'before_update', $_SESSION['user_id'] ?? null);
+
         $sql = "UPDATE certificates SET
                   party_id = ?, party_name = ?, site_location = ?,
                   calibration_date = ?, next_due_date = ?, make = ?, model_no = ?, serial_no = ?,

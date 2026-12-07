@@ -67,18 +67,22 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
   Loader.show('Logging in...');
   
   try {
+    let tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+
     const response = await fetch(SHREEJI_CONFIG.apiBase + '/auth.php?action=login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': SHREEJI_CONFIG.csrfToken },
-      body: JSON.stringify({ phone, password, csrf_token: SHREEJI_CONFIG.csrfToken })
+      body: JSON.stringify({ phone, password, timezone: tz, csrf_token: SHREEJI_CONFIG.csrfToken })
     });
     
     const data = await response.json();
     
     if (data.success) {
       Loader.success('Login successful! ✨');
+      const dest = (data.user && data.user.role === 'admin') ? '/admin.php' : '/dashboard.php';
       setTimeout(() => {
-        window.location.href = SHREEJI_CONFIG.appUrl + '/dashboard.php';
+        window.location.href = SHREEJI_CONFIG.appUrl + dest;
       }, 1000);
     } else {
       Loader.error(data.message || 'Login failed');

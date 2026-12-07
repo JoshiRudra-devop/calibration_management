@@ -1,26 +1,29 @@
 <?php
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/audit.php';
+requireRole('admin');
 $pdo = getDB();
 
 $message = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $newPhone = clean($_POST['phone']);
-    $newPass = $_POST['password'];
+    verifyCsrf();
+    $newPhone = preg_replace('/\D+/', '', (string)($_POST['phone'] ?? ''));
+    $newPass  = (string)($_POST['password'] ?? '');
 
-    if (!empty($newPhone) && !empty($newPass)) {
+    if (preg_match('/^[0-9]{10}$/', $newPhone) && strlen($newPass) >= 8 && preg_match('/[0-9]/', $newPass)) {
         $hash = password_hash($newPass, PASSWORD_BCRYPT, ['cost' => 12]);
         
         try {
-            // Update the admin user (user ID 1)
-            $stmt = $pdo->prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = 1");
-            $stmt->execute([$newPhone, $hash]);
-            $message = "<div style='color:green;'>Success! Your login credentials have been updated. <b>Delete this file immediately.</b></div>";
+            $stmt = $pdo->prepare("UPDATE users SET phone = ?, password_hash = ? WHERE id = ?");
+            $stmt->execute([$newPhone, $hash, (int)$_SESSION['user_id']]);
+            logAudit((int)$_SESSION['user_id'], 'ADMIN_CREDENTIALS_CHANGE', 'users', (int)$_SESSION['user_id'], ['phone' => $newPhone], 'Admin updated credentials via change_credentials.php', $pdo);
+            $message = "<div style='color:green;'>Success! Your login credentials have been updated.</div>";
         } catch (Exception $e) {
-            $message = "<div style='color:red;'>Error updating database: " . $e->getMessage() . "</div>";
+            $message = "<div style='color:red;'>Error updating database: " . htmlspecialchars($e->getMessage()) . "</div>";
         }
     } else {
-        $message = "<div style='color:red;'>Please fill in both fields.</div>";
+        $message = "<div style='color:red;'>Please enter a valid 10-digit phone number and password (min 8 chars + 1 number).</div>";
     }
 }
 ?>
@@ -38,11 +41,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <h2>Change Admin Login</h2>
     <?= $message ?>
     <form method="POST">
-        <label>New Login ID (Phone):</label>
-        <input type="text" name="phone" required placeholder="Enter new ID">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrfToken()) ?>">
+        <label>New Login ID (10-digit Phone):</label>
+        <input type="text" name="phone" pattern="[0-9]{10}" maxlength="10" required placeholder="Enter new 10-digit phone">
         
-        <label>New Password:</label>
-        <input type="password" name="password" required placeholder="Enter new password">
+        <label>New Password (min 8 chars + 1 number):</label>
+        <input type="password" name="password" minlength="8" required placeholder="Enter new password">
         
         <button type="submit">Update Credentials</button>
     </form>

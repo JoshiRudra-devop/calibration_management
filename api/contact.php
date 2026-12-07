@@ -3,6 +3,7 @@
 //  API: Contact  POST /api/contact.php
 // ============================================================
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/audit.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: ' . APP_URL);
@@ -92,5 +93,7 @@ $email = clean($email);
 $db = getDB();
 $db->prepare("INSERT INTO contact_messages (name, email, subject, message) VALUES (?,?,?,?)")
    ->execute([$name, $email, $subject, $message]);
+$msgId = (int)$db->lastInsertId();
+logAudit($_SESSION['user_id'] ?? null, 'CONTACT_MESSAGE_CREATED', 'contact_messages', $msgId, ['name' => $name, 'email' => $email, 'subject' => $subject], "Contact message #{$msgId} from {$name}", $db);
 
 jsonResponse(true, 'Message sent successfully');

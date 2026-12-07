@@ -72,7 +72,6 @@ try {
     $stmt = $db->prepare("
         SELECT c.cert_number, c.party_name, c.site_location,
                c.calibration_date, c.next_due_date, c.pdf_url,
-               c.created_at, c.updated_at,
                it.label AS instrument_label
         FROM   certificates c
         JOIN   instrument_types it ON it.id = c.instrument_type_id
@@ -95,8 +94,6 @@ try {
         'instrument'       => $cert['instrument_label'],
         'calibration_date' => $cert['calibration_date'],
         'next_due_date'    => $cert['next_due_date'],
-        'created_at'       => $cert['created_at'],
-        'updated_at'       => $cert['updated_at'],
         'pdf_url'          => $cert['pdf_url'],
         'is_expired'       => $isExpired,
         'status'           => $isExpired ? 'Expired' : 'Valid',

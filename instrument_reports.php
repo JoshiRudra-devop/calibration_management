@@ -7,6 +7,7 @@ $activePage = 'instrument_reports';
 include __DIR__ . '/includes/header.php';
 
 $db = getDB();
+$isAdmin = (($_SESSION['user']['role'] ?? '') === 'admin');
 
 $instId = isset($_GET['instrument_type_id']) ? (int)$_GET['instrument_type_id'] : 0;
 $selectedInst = null;
@@ -99,14 +100,16 @@ $instruments = $db->query("
                 <th style="padding: 1rem 0.75rem;">Site Location</th>
                 <th style="padding: 1rem 0.75rem;">Calibration Date</th>
                 <th style="padding: 1rem 0.75rem;">Next Due Date</th>
-                <th style="padding: 1rem 0.75rem;">Created / Modified</th>
+                <?php if ($isAdmin): ?>
+                  <th style="padding: 1rem 0.75rem;">Created / Modified</th>
+                <?php endif; ?>
                 <th style="padding: 1rem 0.75rem; text-align: right;">Actions</th>
               </tr>
             </thead>
             <tbody>
               <?php if (empty($certs)): ?>
                 <tr class="no-results-row">
-                  <td colspan="7" style="padding: 3rem; text-align: center; color: var(--text-lt);">
+                  <td colspan="<?= $isAdmin ? 7 : 6 ?>" style="padding: 3rem; text-align: center; color: var(--text-lt);">
                     <div style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.3;"><i class="fas fa-file-invoice"></i></div>
                     <p style="margin-bottom: 1rem; font-weight: 500;">No certificates created for this instrument yet.</p>
                     <a href="certificates/<?= htmlspecialchars($selectedInst['slug']) ?>.php" class="btn-save" style="padding: 0.6rem 1.2rem; border-radius: 6px; display: inline-block; text-decoration: none;">Create First Certificate</a>
@@ -127,10 +130,12 @@ $instruments = $db->query("
                         <span style="font-size: 0.72rem; background: #fee2e2; color: var(--danger); padding: 0.15rem 0.4rem; border-radius: 4px; margin-left: 4px; font-weight: 700;">OVERDUE</span>
                       <?php endif; ?>
                     </td>
-                    <td data-label="Created / Modified" style="padding: 1rem 0.75rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
-                      <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
-                      <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
-                    </td>
+                    <?php if ($isAdmin): ?>
+                      <td data-label="Created / Modified" style="padding: 1rem 0.75rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
+                        <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
+                        <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
+                      </td>
+                    <?php endif; ?>
                     <td data-label="Actions" style="padding: 1rem 0.75rem; text-align: right;">
                       <div style="display: inline-flex; gap: 0.6rem; align-items: center;">
                         <?php if ($cert['pdf_url']): ?>
@@ -151,7 +156,7 @@ $instruments = $db->query("
                 
                 <!-- Client-side No Results row -->
                 <tr id="noResultsFoundRow" style="display: none;">
-                  <td colspan="7" style="padding: 3rem; text-align: center; color: var(--text-lt);">
+                  <td colspan="<?= $isAdmin ? 7 : 6 ?>" style="padding: 3rem; text-align: center; color: var(--text-lt);">
                     <div style="font-size: 2.5rem; margin-bottom: 0.5rem; opacity: 0.3;"><i class="fas fa-search-minus"></i></div>
                     <p>No matching certificates found.</p>
                   </td>
