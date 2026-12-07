@@ -474,6 +474,66 @@ $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN 
     background: #004d40;
     transform: translateY(-3px);
   }
+
+  @media (max-width: 768px) {
+    .trial-hero {
+      padding: 1rem !important;
+      margin-bottom: 1.25rem;
+    }
+    .company-card {
+      padding: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .instrument-card-header {
+      padding: 0.85rem 1rem;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+    .instrument-actions-group {
+      width: 100%;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+    .instrument-action-btn {
+      padding: 0.45rem 0.75rem;
+      font-size: 0.8rem;
+    }
+    .global-actions-bar {
+      bottom: 72px;
+      padding: 0.75rem 0.9rem;
+    }
+    .actions-content {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.65rem;
+    }
+    .selected-count {
+      font-size: 0.95rem;
+    }
+    .global-buttons {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .global-btn {
+      flex: 1 1 calc(50% - 0.5rem);
+      justify-content: center;
+      padding: 0.6rem 0.75rem;
+      font-size: 0.82rem;
+    }
+    .instrument-modal {
+      padding: 1.25rem;
+    }
+    .modal-grid {
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 0.75rem;
+    }
+    .back-to-top-btn {
+      bottom: 145px;
+      right: 12px;
+      width: 40px;
+      height: 40px;
+    }
+  }
 </style>
 
 <!-- Preload images to browser cache for instant PDF rendering -->

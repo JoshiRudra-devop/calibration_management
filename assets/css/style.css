@@ -1059,3 +1059,48 @@ body {
   color: #00796b;
   margin-top: 5px;
 }
+
+@media (max-width: 768px) {
+  .top-brand-header {
+    height: auto;
+    min-height: 54px;
+    padding: 0.5rem 0.85rem;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .top-brand-header__logo {
+    width: 30px;
+    height: 30px;
+  }
+  .top-brand-header__title {
+    font-size: 0.95rem;
+    letter-spacing: 0.2px;
+  }
+  .top-brand-header__right {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.85rem;
+    font-size: 0.78rem;
+  }
+  .top-brand-header__link,
+  .top-brand-header__logout {
+    margin-right: 0 !important;
+  }
+  .bottom-nav-bar__btn {
+    font-size: 0.68rem;
+    padding: 0 2px;
+  }
+  .bottom-nav-bar__btn i {
+    font-size: 1.1rem;
+  }
+  .fab-label {
+    font-size: 0.66rem;
+    white-space: nowrap;
+  }
+  .preview-modal-overlay {
+    padding: 0.5rem;
+  }
+  .preview-modal {
+    height: 92vh;
+  }
+}
