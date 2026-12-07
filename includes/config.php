@@ -299,7 +299,7 @@ function parseDeviceInfo(?string $userAgent = null): string {
     return "{$deviceType} • {$os} • {$browser}";
 }
 
-function resolveIpLocation(string $ip, ?string $tzHint = null): string {
+function resolveIpLocation(string $ip, ?string $tzHint = null, bool $allowNetwork = false): string {
     $tzSuffix = ($tzHint && preg_match('/^[A-Za-z0-9_\/+-]{2,60}$/', $tzHint)) ? " ({$tzHint})" : '';
     if ($ip === '' || $ip === '0.0.0.0' || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
         return 'Localhost / Private Network' . $tzSuffix;
@@ -310,44 +310,48 @@ function resolveIpLocation(string $ip, ?string $tzHint = null): string {
         @mkdir($cacheDir, 0700, true);
     }
     $cacheFile = $cacheDir . DIRECTORY_SEPARATOR . md5($ip) . '.json';
-    if (is_file($cacheFile) && (time() - @filemtime($cacheFile)) < 604800) {
+    if (is_file($cacheFile)) {
         $cached = json_decode((string)@file_get_contents($cacheFile), true);
-        if (!empty($cached['label'])) {
-            return (string)$cached['label'] . ($tzSuffix && !str_contains((string)$cached['label'], $tzHint) ? $tzSuffix : '');
+        $ttl = !empty($cached['failed']) ? 3600 : 604800;
+        if (!empty($cached['label']) && (time() - @filemtime($cacheFile)) < $ttl) {
+            return (string)$cached['label'] . ($tzSuffix && !str_contains((string)$cached['label'], (string)$tzHint) ? $tzSuffix : '');
         }
     }
 
     $label = '';
-    try {
-        $url = 'http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country,regionName,city,isp';
-        $raw = null;
-        if (function_exists('curl_init')) {
-            $ch = curl_init($url);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 800);
-            curl_setopt($ch, CURLOPT_TIMEOUT_MS, 1200);
-            $raw = curl_exec($ch);
-            curl_close($ch);
-        } else {
-            $ctx = stream_context_create(['http' => ['timeout' => 1.2]]);
-            $raw = @file_get_contents($url, false, $ctx);
-        }
-        if ($raw) {
-            $geo = json_decode((string)$raw, true);
-            if (is_array($geo) && ($geo['status'] ?? '') === 'success') {
-                $parts = array_filter([
-                    trim((string)($geo['city'] ?? '')),
-                    trim((string)($geo['regionName'] ?? '')),
-                    trim((string)($geo['country'] ?? '')),
-                ]);
-                $label = implode(', ', $parts);
-                if (!empty($geo['isp'])) {
-                    $label .= ($label !== '' ? ' • ' : '') . trim((string)$geo['isp']);
-                }
+    $failed = false;
+    if ($allowNetwork) {
+        try {
+            $url = 'http://ip-api.com/json/' . rawurlencode($ip) . '?fields=status,country,regionName,city,isp';
+            $raw = null;
+            if (function_exists('curl_init')) {
+                $ch = curl_init($url);
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_NOSIGNAL, 1);
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, 500);
+                curl_setopt($ch, CURLOPT_TIMEOUT_MS, 800);
+                $raw = curl_exec($ch);
+                curl_close($ch);
             }
+            if ($raw) {
+                $geo = json_decode((string)$raw, true);
+                if (is_array($geo) && ($geo['status'] ?? '') === 'success') {
+                    $parts = array_filter([
+                        trim((string)($geo['city'] ?? '')),
+                        trim((string)($geo['regionName'] ?? '')),
+                        trim((string)($geo['country'] ?? '')),
+                    ]);
+                    $label = implode(', ', $parts);
+                    if (!empty($geo['isp'])) {
+                        $label .= ($label !== '' ? ' • ' : '') . trim((string)$geo['isp']);
+                    }
+                }
+            } else {
+                $failed = true;
+            }
+        } catch (Throwable $e) {
+            $failed = true;
         }
-    } catch (Throwable $e) {
-        // Fallback silently
     }
 
     if ($label === '' && !empty($_SERVER['HTTP_CF_IPCOUNTRY'])) {
@@ -357,7 +361,9 @@ function resolveIpLocation(string $ip, ?string $tzHint = null): string {
         $label = 'Public IP (' . $ip . ')';
     }
 
-    @file_put_contents($cacheFile, json_encode(['label' => $label, 'ts' => time()]));
+    if ($allowNetwork) {
+        @file_put_contents($cacheFile, json_encode(['label' => $label, 'failed' => $failed, 'ts' => time()]));
+    }
     return $label . ($tzSuffix && !str_contains($label, (string)$tzHint) ? $tzSuffix : '');
 }
 

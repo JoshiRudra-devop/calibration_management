@@ -49,6 +49,7 @@ foreach (['calibration_date', 'next_due_date'] as $dateField) {
 }
 
 $db = getDB();
+ensureAdminSchema($db);
 
 // ── Resolve instrument_type_id ───────────────────────────────
 $stmt = $db->prepare("SELECT id, label FROM instrument_types WHERE slug = ? LIMIT 1");
@@ -137,6 +138,51 @@ $pdfPublicId = null;
 $instrLabel = $instrType['label'] ?? 'Other Instruments';
 $siteLocation = clean($data['site_location'] ?? '');
 
+// Serialize form_data and extract scalar fields early so unchanged updates skip Cloudinary & DB writes
+$formData = !empty($data['form_data']) ? (is_array($data['form_data']) ? json_encode($data['form_data']) : $data['form_data']) : null;
+$fd = is_array($data['form_data'] ?? null) ? $data['form_data'] : [];
+$makeVal     = clean($data['make']          ?? ($fd['make'] ?? ''));
+$modelVal    = clean($data['model_no']      ?? ($fd['modelNo'] ?? ($fd['model_no'] ?? '')));
+$serialVal   = clean($data['serial_no']     ?? ($fd['serialNo'] ?? ($fd['serial_no'] ?? '')));
+$capacityVal = clean($data['capacity']      ?? ($fd['capacity'] ?? ''));
+$sizeVal     = clean($data['size_val']      ?? ($data['size'] ?? ($fd['size'] ?? '')));
+$quantityVal = (int)($data['quantity']      ?? ($fd['quantity'] ?? 0));
+$operatedVal = clean($data['operated_type'] ?? ($fd['operated_type'] ?? ''));
+$ringVal     = clean($data['ring_type']     ?? ($fd['ring_type'] ?? ''));
+$siteVal     = clean($data['site_location'] ?? ($fd['siteLocation'] ?? ''));
+
+if ($isUpdate && !empty($existingCert['pdf_url']) && empty($_FILES['pdf_file']['tmp_name'])) {
+    $existingFdArr = !empty($existingCert['form_data']) ? json_decode((string)$existingCert['form_data'], true) : [];
+    $incomingFdArr = is_array($data['form_data'] ?? null) ? $data['form_data'] : (is_string($formData) ? (json_decode($formData, true) ?: []) : []);
+    if (is_array($existingFdArr)) ksort($existingFdArr);
+    if (is_array($incomingFdArr)) ksort($incomingFdArr);
+    $noChildChanges = empty($data['ctm_readings']) && empty($data['cube_serials']);
+    $sameScalars =
+        (string)($existingCert['party_name'] ?? '') === $partyName &&
+        (string)($existingCert['site_location'] ?? '') === $siteVal &&
+        (string)($existingCert['calibration_date'] ?? '') === (string)$data['calibration_date'] &&
+        (string)($existingCert['next_due_date'] ?? '') === (string)$data['next_due_date'] &&
+        (string)($existingCert['make'] ?? '') === $makeVal &&
+        (string)($existingCert['model_no'] ?? '') === $modelVal &&
+        (string)($existingCert['serial_no'] ?? '') === $serialVal &&
+        (string)($existingCert['capacity'] ?? '') === $capacityVal &&
+        (string)($existingCert['size_val'] ?? '') === $sizeVal &&
+        (int)($existingCert['quantity'] ?? 0) === $quantityVal &&
+        (string)($existingCert['operated_type'] ?? '') === $operatedVal &&
+        (string)($existingCert['ring_type'] ?? '') === $ringVal;
+
+    if ($noChildChanges && $sameScalars && $existingFdArr === $incomingFdArr) {
+        jsonResponse(true, 'No changes detected — certificate is already saved', [
+            'cert_id'     => $certId,
+            'cert_number' => $certNumber,
+            'pdf_url'     => $existingCert['pdf_url'],
+            'created_at'  => $existingCert['created_at'] ?? null,
+            'updated_at'  => $existingCert['updated_at'] ?? null,
+            'unchanged'   => true,
+        ]);
+    }
+}
+
 if (!function_exists('sanitizeCloudinarySegment')) {
     function sanitizeCloudinarySegment(string $name): string {
         $clean = preg_replace('/[\\\\:*?"<>|]/', '_', $name);
@@ -194,12 +240,11 @@ if (!empty($_FILES['pdf_file']['tmp_name'])) {
     }
 }
 
-// Serialize form_data to JSON string
-$formData = !empty($data['form_data']) ? (is_array($data['form_data']) ? json_encode($data['form_data']) : $data['form_data']) : null;
+// Prepared form_data above before Cloudinary check
+$now = date('Y-m-d H:i:s');
 
 try {
     $db->beginTransaction();
-    $now = date('Y-m-d H:i:s');
 
     if ($isUpdate) {
         // Save full pre-modification snapshot so Admin can inspect & rollback anytime
@@ -212,21 +257,11 @@ try {
                   form_data = ?, created_at = COALESCE(created_at, ?), updated_at = ?" . 
                   ($pdfUrl ? ", pdf_public_id = ?, pdf_url = ?" : "") . "
                 WHERE id = ?";
-        
-        $fd = is_array($data['form_data'] ?? null) ? $data['form_data'] : [];
-        $makeVal     = clean($data['make']          ?? ($fd['make'] ?? ''));
-        $modelVal    = clean($data['model_no']      ?? ($fd['modelNo'] ?? ($fd['model_no'] ?? '')));
-        $serialVal   = clean($data['serial_no']     ?? ($fd['serialNo'] ?? ($fd['serial_no'] ?? '')));
-        $capacityVal = clean($data['capacity']      ?? ($fd['capacity'] ?? ''));
-        $sizeVal     = clean($data['size_val']      ?? ($data['size'] ?? ($fd['size'] ?? '')));
-        $quantityVal = (int)($data['quantity']      ?? ($fd['quantity'] ?? 0));
-        $operatedVal = clean($data['operated_type'] ?? ($fd['operated_type'] ?? ''));
-        $ringVal     = clean($data['ring_type']     ?? ($fd['ring_type'] ?? ''));
 
         $params = [
             $partyId,
             $partyName,
-            clean($data['site_location']   ?? ($fd['siteLocation'] ?? '')),
+            $siteVal,
             $data['calibration_date'],
             $data['next_due_date'],
             $makeVal,
@@ -257,16 +292,6 @@ try {
         $db->prepare("DELETE FROM ctm_readings WHERE certificate_id = ?")->execute([$certId]);
         $db->prepare("DELETE FROM cube_serials WHERE certificate_id = ?")->execute([$certId]);
     } else {
-        $fd = is_array($data['form_data'] ?? null) ? $data['form_data'] : [];
-        $makeVal     = clean($data['make']          ?? ($fd['make'] ?? ''));
-        $modelVal    = clean($data['model_no']      ?? ($fd['modelNo'] ?? ($fd['model_no'] ?? '')));
-        $serialVal   = clean($data['serial_no']     ?? ($fd['serialNo'] ?? ($fd['serial_no'] ?? '')));
-        $capacityVal = clean($data['capacity']      ?? ($fd['capacity'] ?? ''));
-        $sizeVal     = clean($data['size_val']      ?? ($data['size'] ?? ($fd['size'] ?? '')));
-        $quantityVal = (int)($data['quantity']      ?? ($fd['quantity'] ?? 0));
-        $operatedVal = clean($data['operated_type'] ?? ($fd['operated_type'] ?? ''));
-        $ringVal     = clean($data['ring_type']     ?? ($fd['ring_type'] ?? ''));
-
         $sql = "INSERT INTO certificates
                   (cert_number, instrument_type_id, party_id, party_name, site_location,
                    calibration_date, next_due_date, make, model_no, serial_no,
@@ -279,7 +304,7 @@ try {
             $instrType['id'],
             $partyId,
             $partyName,
-            clean($data['site_location']   ?? ($fd['siteLocation'] ?? '')),
+            $siteVal,
             $data['calibration_date'],
             $data['next_due_date'],
             $makeVal,

@@ -752,6 +752,30 @@ async function savePDFWithLocation(pdfBlob, fileName = 'certificate.pdf') {
 }
 
 // â”€â”€ Prefill Flow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function collectCertFormData() {
+  const formDataObj = {};
+  if (!form) return formDataObj;
+  const inputs = form.querySelectorAll('input, select, textarea');
+  inputs.forEach(input => {
+    if (input.type === 'file' || input.type === 'submit' || input.type === 'button') return;
+    const key = input.id || input.name;
+    if (!key) return;
+    if (input.type === 'checkbox' || input.type === 'radio') {
+      formDataObj[key] = input.checked ? (input.value || true) : false;
+    } else {
+      formDataObj[key] = input.value;
+    }
+  });
+  return formDataObj;
+}
+
+function getCertFormFingerprint() {
+  return JSON.stringify(collectCertFormData());
+}
+
+window._savedFormFingerprint = null;
+window._hasExistingPdfUrl = false;
+
 function formatCertTimestamp(ts) {
   if (!ts) return '—';
   const normalized = String(ts).replace(' ', 'T');
@@ -903,8 +927,15 @@ async function prefillForm() {
       }
 
       if (result.certificate) {
+        window._hasExistingPdfUrl = Boolean(result.certificate.pdf_url);
         updateCertificateTimestampsUI(result.certificate.created_at, result.certificate.updated_at);
       }
+      window._savedFormFingerprint = getCertFormFingerprint();
+      setTimeout(() => {
+        if (!formModified) {
+          window._savedFormFingerprint = getCertFormFingerprint();
+        }
+      }, 380);
     }
   } catch (error) {
     if (window.SHREEJI_DEBUG) console.error('Prefill error:', error);
@@ -959,6 +990,29 @@ document.addEventListener('DOMContentLoaded', function() {
           window.frameElement.dispatchEvent(new CustomEvent('iframeSaveError', { detail: { message: errorMsg } }));
         }
         alert(errorMsg);
+        return;
+      }
+
+      const urlParamsNow = new URLSearchParams(window.location.search);
+      const activeCertId = window.CURRENT_CERT_ID || urlParamsNow.get('id');
+      if (activeCertId && window._hasExistingPdfUrl && window._savedFormFingerprint !== null && getCertFormFingerprint() === window._savedFormFingerprint) {
+        pdfSaved = true;
+        formModified = false;
+        updateDockState();
+        const reminder = document.getElementById('unsavedReminder');
+        if (reminder) reminder.classList.remove('show');
+        if (typeof UnsavedTracker !== 'undefined') UnsavedTracker.markSaved();
+        if (window.frameElement) {
+          window.frameElement.dispatchEvent(new CustomEvent('iframeSaveSuccess', {
+            detail: {
+              success: true,
+              cert_id: parseInt(activeCertId, 10),
+              cert_number: document.getElementById('certificateNumber')?.value || '',
+              unchanged: true
+            }
+          }));
+        }
+        showLoaderSuccess('No changes detected — certificate is already saved! ✓');
         return;
       }
 
@@ -1045,6 +1099,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 const delBtn = document.getElementById('dockDeleteBtn');
                 if (delBtn) delBtn.style.display = '';
               }
+              window._savedFormFingerprint = getCertFormFingerprint();
+              if (result.pdf_url) window._hasExistingPdfUrl = true;
               updateCertificateTimestampsUI(result.created_at, result.updated_at);
 
               if (window.frameElement) {

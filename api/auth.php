@@ -136,7 +136,7 @@ unset($_SESSION[$rlKey]);
 session_regenerate_id(true);
 
 $device   = parseDeviceInfo();
-$location = resolveIpLocation($ip, $tzHint);
+$location = resolveIpLocation($ip, $tzHint, true);
 $now      = date('Y-m-d H:i:s');
 
 $_SESSION['user_id'] = (int)$user['id'];
