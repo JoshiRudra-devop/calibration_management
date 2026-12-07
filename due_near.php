@@ -37,7 +37,7 @@ $totalRows  = (int) $stmtCount->fetchColumn();
 $totalPages = (int) ceil($totalRows / $perPage);
 
 $sql = "
-    SELECT c.id, c.cert_number, c.party_name, c.site_location, it.label AS instrument_label, it.slug AS instrument_slug, c.calibration_date, c.next_due_date, c.pdf_url
+    SELECT c.id, c.cert_number, c.party_name, c.site_location, it.label AS instrument_label, it.slug AS instrument_slug, c.calibration_date, c.next_due_date, c.pdf_url, c.created_at, c.updated_at
     FROM   certificates c
     JOIN   instrument_types it ON it.id = c.instrument_type_id
 " . $baseWhere . " ORDER BY c.next_due_date ASC LIMIT ? OFFSET ?";
@@ -104,13 +104,14 @@ $certs = $stmt->fetchAll();
               <th style="padding: 1rem 0.75rem;">Calibration Date</th>
               <th style="padding: 1rem 0.75rem;">Next Due Date</th>
               <th style="padding: 1rem 0.75rem;">Status</th>
+              <th style="padding: 1rem 0.75rem;">Created / Modified</th>
               <th style="padding: 1rem 0.75rem; text-align: right;">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($certs)): ?>
               <tr>
-                <td colspan="7" style="padding: 3rem; text-align: center; color: var(--text-lt);">
+                <td colspan="8" style="padding: 3rem; text-align: center; color: var(--text-lt);">
                   <div style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.3;"><i class="fas fa-calendar-check"></i></div>
                   <p style="margin-bottom: 0px; font-weight: 500;">All certificates are up to date! No recalibrations due within 30 days.</p>
                 </td>
@@ -141,6 +142,10 @@ $certs = $stmt->fetchAll();
                   <td style="padding: 1rem 0.75rem;"><?= date('d/m/Y', strtotime($cert['calibration_date'])) ?></td>
                   <td style="padding: 1rem 0.75rem; font-weight: 600; color: <?= $days < 0 ? 'var(--danger)' : 'inherit' ?>;"><?= date('d/m/Y', strtotime($cert['next_due_date'])) ?></td>
                   <td style="padding: 1rem 0.75rem;"><?= $badge ?></td>
+                  <td style="padding: 1rem 0.75rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
+                    <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
+                    <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
+                  </td>
                   <td style="padding: 1rem 0.75rem; text-align: right;">
                     <div style="display: inline-flex; gap: 0.6rem;">
                       <?php if ($cert['pdf_url']): ?>
@@ -161,7 +166,7 @@ $certs = $stmt->fetchAll();
               
               <!-- Client-side No Results row -->
               <tr id="noDueFoundRow" style="display: none;">
-                <td colspan="7" style="padding: 3rem; text-align: center; color: var(--text-lt);">
+                <td colspan="8" style="padding: 3rem; text-align: center; color: var(--text-lt);">
                   <div style="font-size: 2.5rem; margin-bottom: 0.5rem; opacity: 0.3;"><i class="fas fa-search-minus"></i></div>
                   <p>No matching certificates found.</p>
                 </td>

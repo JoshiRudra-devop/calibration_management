@@ -752,9 +752,38 @@ async function savePDFWithLocation(pdfBlob, fileName = 'certificate.pdf') {
 }
 
 // â”€â”€ Prefill Flow â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function formatCertTimestamp(ts) {
+  if (!ts) return '—';
+  const normalized = String(ts).replace(' ', 'T');
+  const d = new Date(normalized);
+  if (isNaN(d.getTime())) return String(ts);
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
+function updateCertificateTimestampsUI(createdAt, updatedAt) {
+  const box = document.getElementById('certTimestampMeta');
+  const createdEl = document.getElementById('certCreatedAtText');
+  const updatedEl = document.getElementById('certUpdatedAtText');
+  if (!box || !createdEl || !updatedEl) return;
+  if (!createdAt && !updatedAt) return;
+  createdEl.textContent = formatCertTimestamp(createdAt);
+  updatedEl.textContent = formatCertTimestamp(updatedAt || createdAt);
+  box.style.display = 'flex';
+}
+
 async function prefillForm() {
   const urlParams = new URLSearchParams(window.location.search);
   const certId = urlParams.get('id');
+  if (certId) {
+    window.CURRENT_CERT_ID = parseInt(certId, 10);
+  }
   
   // Make the certificate number field read-only
   const certNumInput = document.getElementById('certificateNumber');
@@ -872,6 +901,10 @@ async function prefillForm() {
       if (titleEl) {
         titleEl.textContent += ' (Editing)';
       }
+
+      if (result.certificate) {
+        updateCertificateTimestampsUI(result.certificate.created_at, result.certificate.updated_at);
+      }
     }
   } catch (error) {
     if (window.SHREEJI_DEBUG) console.error('Prefill error:', error);
@@ -959,10 +992,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
           // Check if editing an existing certificate
           const urlParams = new URLSearchParams(window.location.search);
-          const certId = urlParams.get('id');
+          const certId = window.CURRENT_CERT_ID || urlParams.get('id');
           
           const payload = {
-            cert_id: certId ? parseInt(certId) : null,
+            cert_id: certId ? parseInt(certId, 10) : null,
             instrument_type: (function() {
               let slug = window.INSTRUMENT_SLUG;
               if (!slug) {
@@ -1002,6 +1035,18 @@ document.addEventListener('DOMContentLoaded', function() {
             const result = await response.json();
 
             if (result.success) {
+              if (result.cert_id) {
+                window.CURRENT_CERT_ID = parseInt(result.cert_id, 10);
+                if (!window.frameElement && window.history && typeof window.history.replaceState === 'function') {
+                  const nextUrl = new URL(window.location.href);
+                  nextUrl.searchParams.set('id', String(window.CURRENT_CERT_ID));
+                  window.history.replaceState({}, '', nextUrl.toString());
+                }
+                const delBtn = document.getElementById('dockDeleteBtn');
+                if (delBtn) delBtn.style.display = '';
+              }
+              updateCertificateTimestampsUI(result.created_at, result.updated_at);
+
               if (window.frameElement) {
                 window.frameElement.dispatchEvent(new CustomEvent('iframeSaveSuccess', { detail: result }));
               }

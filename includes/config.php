@@ -166,6 +166,11 @@ function getDB(): PDO {
                     PDO::ATTR_EMULATE_PREPARES   => false,
                     PDO::ATTR_TIMEOUT            => 3,
                 ]);
+                try {
+                    $pdo->exec("SET time_zone = '+05:30'");
+                } catch (Throwable $tzEx) {
+                    // Ignore if host restricts session time_zone
+                }
                 return $pdo;
             } catch (PDOException $e) {
                 $lastException = $e;

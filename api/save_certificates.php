@@ -199,13 +199,14 @@ $formData = !empty($data['form_data']) ? (is_array($data['form_data']) ? json_en
 
 try {
     $db->beginTransaction();
+    $now = date('Y-m-d H:i:s');
 
     if ($isUpdate) {
         $sql = "UPDATE certificates SET
                   party_id = ?, party_name = ?, site_location = ?,
                   calibration_date = ?, next_due_date = ?, make = ?, model_no = ?, serial_no = ?,
                   capacity = ?, size_val = ?, quantity = ?, operated_type = ?, ring_type = ?,
-                  form_data = ?" . 
+                  form_data = ?, created_at = COALESCE(created_at, ?), updated_at = ?" . 
                   ($pdfUrl ? ", pdf_public_id = ?, pdf_url = ?" : "") . "
                 WHERE id = ?";
         
@@ -233,7 +234,9 @@ try {
             $quantityVal,
             $operatedVal,
             $ringVal,
-            $formData
+            $formData,
+            $now,
+            $now
         ];
         
         if ($pdfUrl) {
@@ -243,6 +246,8 @@ try {
         $params[] = $certId;
         
         $db->prepare($sql)->execute($params);
+        $createdAt = !empty($existingCert['created_at']) ? $existingCert['created_at'] : $now;
+        $updatedAt = $now;
         logCertificateAudit($db, $certId, 'update', $_SESSION['user_id'] ?? null, is_array($existingCert) ? $existingCert : null);
 
         // Recreate CTM / Mould relations
@@ -263,8 +268,8 @@ try {
                   (cert_number, instrument_type_id, party_id, party_name, site_location,
                    calibration_date, next_due_date, make, model_no, serial_no,
                    capacity, size_val, quantity, operated_type, ring_type,
-                   pdf_public_id, pdf_url, created_by, form_data)
-                VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?)";
+                   pdf_public_id, pdf_url, created_by, form_data, created_at, updated_at)
+                VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?,?)";
 
         $db->prepare($sql)->execute([
             $certNumber,
@@ -285,9 +290,13 @@ try {
             $pdfPublicId,
             $pdfUrl,
             $_SESSION['user_id']           ?? null,
-            $formData
+            $formData,
+            $now,
+            $now
         ]);
         $certId = (int) $db->lastInsertId();
+        $createdAt = $now;
+        $updatedAt = $now;
         logCertificateAudit($db, $certId, 'create', $_SESSION['user_id'] ?? null, null);
     }
 
@@ -326,6 +335,8 @@ try {
         'cert_id'     => $certId,
         'cert_number' => $certNumber,
         'pdf_url'     => $pdfUrl,
+        'created_at'  => $createdAt,
+        'updated_at'  => $updatedAt,
     ]);
 
 } catch (PDOException $e) {

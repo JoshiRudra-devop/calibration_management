@@ -127,10 +127,10 @@ $totalRows  = (int) $countStmt->fetchColumn();
 $totalPages = (int) ceil($totalRows / $perPage);
 
 $sql = "
-    SELECT c.id, c.cert_number, c.party_name, c.site_location, it.label AS instrument_label, it.slug AS instrument_slug, c.calibration_date, c.next_due_date, c.pdf_url
+    SELECT c.id, c.cert_number, c.party_name, c.site_location, it.label AS instrument_label, it.slug AS instrument_slug, c.calibration_date, c.next_due_date, c.pdf_url, c.created_at, c.updated_at
     FROM   certificates c
     JOIN   instrument_types it ON it.id = c.instrument_type_id
-" . $baseWhere . " ORDER BY c.created_at DESC LIMIT ? OFFSET ?";
+" . $baseWhere . " ORDER BY COALESCE(c.updated_at, c.created_at) DESC LIMIT ? OFFSET ?";
 
 $pageParams   = array_merge($params, [$perPage, $offset]);
 $stmt = $db->prepare($sql);
@@ -377,13 +377,14 @@ $certs = $stmt->fetchAll();
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Instrument</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Calibration Date</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Next Due Date</th>
+              <th style="padding: 1rem; text-align: left; font-weight: 600;">Created / Modified</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php if (empty($certs)): ?>
               <tr>
-                <td colspan="7" style="padding: 2rem; text-align: center; color: var(--text-lt);">No certificates found matching these filters.</td>
+                <td colspan="8" style="padding: 2rem; text-align: center; color: var(--text-lt);">No certificates found matching these filters.</td>
               </tr>
             <?php else: ?>
               <?php foreach ($certs as $cert): 
@@ -398,6 +399,10 @@ $certs = $stmt->fetchAll();
                   <td style="padding: 1rem; color: <?= $isOverdue ? '#dc2626' : 'inherit' ?>; font-weight: <?= $isOverdue ? '600' : 'normal' ?>;">
                     <?= date('M d, Y', strtotime($cert['next_due_date'])) ?>
                     <?= $isOverdue ? ' <span style="font-size:0.75rem; background:#fee2e2; color:#dc2626; padding:0.15rem 0.45rem; border-radius:4px; margin-left:4px;">OVERDUE</span>' : '' ?>
+                  </td>
+                  <td style="padding: 1rem; font-size: 0.8rem; color: var(--text-mid); line-height: 1.45; white-space: nowrap;">
+                    <div><strong>Created:</strong> <?= !empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—' ?></div>
+                    <div><strong>Modified:</strong> <?= !empty($cert['updated_at']) ? date('d M Y, h:i A', strtotime($cert['updated_at'])) : (!empty($cert['created_at']) ? date('d M Y, h:i A', strtotime($cert['created_at'])) : '—') ?></div>
                   </td>
                   <td style="padding: 1rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
                     <?php if ($cert['pdf_url']): ?>
