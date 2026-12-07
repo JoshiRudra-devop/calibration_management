@@ -121,8 +121,9 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#00796b">
   <title>Verify Certificate | Calibration Management System</title>
-  <link rel="icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>" type="image/png">
-  <link rel="apple-touch-icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>">
+  <link rel="icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>" type="image/png" sizes="512x512">
+  <link rel="shortcut icon" href="<?= APP_URL ?>/favicon.ico?v=<?= filemtime(__DIR__ . '/favicon.ico') ?>">
+  <link rel="apple-touch-icon" sizes="512x512" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
