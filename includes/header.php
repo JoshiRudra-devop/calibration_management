@@ -18,8 +18,8 @@ $activePage = $activePage ?? '';
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title><?= htmlspecialchars($pageTitle) ?> | Calibration Management System</title>
-  <link rel="icon" href="<?= APP_URL ?>/assets/images/logo.png" type="image/png">
-  <link rel="apple-touch-icon" href="<?= APP_URL ?>/assets/images/logo.png">
+  <link rel="icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/../assets/images/brand-logo.png') ?>" type="image/png">
+  <link rel="apple-touch-icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/../assets/images/brand-logo.png') ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -474,7 +474,7 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
   <!-- ── Top Brand Header ────────────────────────────────────── -->
   <header class="top-brand-header">
     <a href="<?= APP_URL ?>/index.php" class="top-brand-header__left" style="text-decoration: none; display: flex; align-items: center; gap: 0.8rem;">
-      <img src="<?= APP_URL ?>/assets/images/logo.png" alt="Calibration Management System Logo" class="top-brand-header__logo">
+      <img src="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/../assets/images/brand-logo.png') ?>" alt="Calibration Management System Logo" class="top-brand-header__logo">
       <span class="top-brand-header__title">Calibration Management System</span>
     </a>
     <div class="top-brand-header__right">

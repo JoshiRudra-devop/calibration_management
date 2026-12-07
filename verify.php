@@ -121,7 +121,8 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#00796b">
   <title>Verify Certificate | Calibration Management System</title>
-  <link rel="icon" href="<?= APP_URL ?>/assets/images/logo.png" type="image/png">
+  <link rel="icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>" type="image/png">
+  <link rel="apple-touch-icon" href="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -144,7 +145,7 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
       gap: 1rem;
       box-shadow: 0 2px 8px rgba(0,0,0,0.15);
     }
-    .verify-header img { height: 40px; border-radius: 6px; }
+    .verify-header img { width: 40px; height: 40px; object-fit: cover; background: #fff; border-radius: 50%; }
     .verify-header h1 { color: #fff; font-size: 1.2rem; font-weight: 700; }
     .verify-header a {
       margin-left: auto;
@@ -364,7 +365,7 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
 <body>
 
 <header class="verify-header">
-  <img src="<?= APP_URL ?>/assets/images/logo.png" alt="Calibration Management System Logo">
+  <img src="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>" alt="Calibration Management System Logo">
   <h1>Calibration Management System</h1>
   <?php if (!empty($_SESSION['user_id'])): ?>
     <a href="<?= APP_URL ?>/index.php"><i class="fas fa-arrow-left"></i> Back to App</a>

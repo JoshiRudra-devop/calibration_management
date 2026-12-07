@@ -20,8 +20,8 @@ $showFooterContent = (basename($_SERVER['PHP_SELF']) === 'about.php' || basename
       <i class="fas fa-envelope"></i>
     </a>
   </div>
-  <img src="<?= APP_URL ?>/assets/images/logo.png" alt="Logo"
-       style="width:48px;border-radius:50%;margin:0 auto .75rem;border:2px solid rgba(255,255,255,.2);">
+  <img src="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/../assets/images/brand-logo.png') ?>" alt="Logo"
+       style="width:48px;height:48px;object-fit:cover;background:#ffffff;border-radius:50%;margin:0 auto .75rem;border:2px solid rgba(255,255,255,.2);">
   <p><strong>Calibration Management System</strong></p>
   <p><i class="fas fa-map-marker-alt"></i> Shop 9, Karnavati Shopping Center, Ghodasar, Ahmedabad – 380050</p>
   <p><i class="fas fa-phone"></i> +91 99049-04610 &nbsp;|&nbsp; +91 93282-01463 &nbsp;|&nbsp; +91 93771-96244</p>
