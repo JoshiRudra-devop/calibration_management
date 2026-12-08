@@ -1320,70 +1320,79 @@ function validateAllForms() {
   return true;
 }
 
+async function waitForIframeReady(iframe, timeoutMs = 8000) {
+  const isReady = () => {
+    try {
+      const w = iframe.contentWindow;
+      const d = iframe.contentDocument || (w && w.document);
+      return Boolean(w && d && d.readyState === 'complete' && typeof w.getFormDetails === 'function');
+    } catch (e) {
+      return false;
+    }
+  };
+  if (isReady()) return;
+
+  await new Promise((resolve) => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (isReady() || Date.now() - start >= timeoutMs) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 80);
+  });
+}
+
 async function generateUnifiedPDF(includeLetterhead = true) {
-  if (!validateAllForms()) return null;
-  
   const iframes = document.querySelectorAll('.instrument-iframe');
   if (iframes.length === 0) {
     alert('No instrument certificates have been added yet.');
     return null;
   }
-  
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
-  
-  // Store original jsPDF functions to restore them at the end of each iframe's drawing pass
-  const orgAddPage = doc.addPage;
-  const orgSetPage = doc.setPage;
-  const orgGetPages = doc.internal.getNumberOfPages;
-  
+
   for (let i = 0; i < iframes.length; i++) {
-    const iframe = iframes[i];
-    const iframeWindow = iframe.contentWindow;
-    
-    // Pre-load images inside the iframe asynchronously if prepareImages is defined
-    if (includeLetterhead && typeof iframeWindow.prepareImages === 'function') {
+    await waitForIframeReady(iframes[i]);
+  }
+
+  if (!validateAllForms()) return null;
+
+  const pdfLibObj = window.PDFLib || (typeof PDFLib !== 'undefined' ? PDFLib : null);
+
+  // Preferred path: build each instrument in its own isolated jsPDF document and merge via pdf-lib.
+  // This avoids shared jsPDF/autoTable page-index corruption on multi-instrument bulk previews.
+  if (pdfLibObj && pdfLibObj.PDFDocument) {
+    const mergedPdf = await pdfLibObj.PDFDocument.create();
+    const buildErrors = [];
+
+    for (let i = 0; i < iframes.length; i++) {
+      const iframe = iframes[i];
+      const iframeWindow = iframe.contentWindow;
+      const cardHeader = iframe.closest('.instrument-wrapper-card')?.querySelector('h3')?.textContent?.trim() || `Instrument #${i + 1}`;
+
       try {
-        await iframeWindow.prepareImages();
-      } catch (e) {
-        if (window.SHREEJI_DEBUG) console.warn('Failed to pre-run prepareImages inside iframe:', e);
-      }
-    }
-    
-    if (i > 0) {
-      doc.addPage();
-    }
-    
-    const currentStartPage = doc.internal.getNumberOfPages();
-    doc.setPage(currentStartPage);
-    
-    // Set direct overrides (monkey-patching) on this jsPDF instance for this iframe
-    let pageCount = 1;
-    doc.addPage = function(...args) {
-      const res = orgAddPage.apply(doc, args);
-      pageCount++;
-      return res;
-    };
-    doc.setPage = function(pageNum) {
-      const physicalPage = currentStartPage + pageNum - 1;
-      return orgSetPage.call(doc, physicalPage);
-    };
-    doc.internal.getNumberOfPages = function() {
-      return pageCount;
-    };
-    
-    try {
-      if (typeof iframeWindow.getFormDetails === 'function') {
-        const details = iframeWindow.getFormDetails();
-        
-        // Draw certificate details on the overridden document
-        if (typeof iframeWindow.addCertificateDetails === 'function') {
-          iframeWindow.addCertificateDetails(doc, details);
-        } else if (typeof iframeWindow.safeAddCertificateDetails === 'function') {
-          iframeWindow.safeAddCertificateDetails(doc, details);
+        const JsPdfCtor = (iframeWindow.jspdf && iframeWindow.jspdf.jsPDF)
+          || (window.jspdf && window.jspdf.jsPDF);
+        if (!JsPdfCtor) {
+          throw new Error('jsPDF library not available.');
         }
-        
-        // Draw images/letterhead on the overridden document ONLY if includeLetterhead is true (for save/share)
+
+        if (includeLetterhead && typeof iframeWindow.prepareImages === 'function') {
+          try { await iframeWindow.prepareImages(); } catch (e) {}
+        }
+
+        const doc = new JsPdfCtor({ orientation: 'p', unit: 'mm', format: 'a4' });
+        const details = (typeof iframeWindow.safeGetFormDetails === 'function')
+          ? iframeWindow.safeGetFormDetails()
+          : (typeof iframeWindow.getFormDetails === 'function' ? iframeWindow.getFormDetails() : {});
+
+        if (typeof iframeWindow.safeAddCertificateDetails === 'function') {
+          iframeWindow.safeAddCertificateDetails(doc, details);
+        } else if (typeof iframeWindow.addCertificateDetails === 'function') {
+          iframeWindow.addCertificateDetails(doc, details);
+        } else {
+          throw new Error('Certificate template renderer not loaded yet.');
+        }
+
         if (includeLetterhead) {
           if (typeof iframeWindow.applyLetterhead === 'function') {
             await iframeWindow.applyLetterhead(doc);
@@ -1392,22 +1401,84 @@ async function generateUnifiedPDF(includeLetterhead = true) {
           }
         }
 
-        // Draw QR Code on the overridden document
         const addQR = iframeWindow.addQRCodeToPDF || window.addQRCodeToPDF;
         if (typeof addQR === 'function') {
           addQR(doc, details.certificateNumber);
         }
+
+        const pdfBytes = doc.output('arraybuffer');
+        const subDoc = await pdfLibObj.PDFDocument.load(pdfBytes);
+        const copiedPages = await mergedPdf.copyPages(subDoc, subDoc.getPageIndices());
+        copiedPages.forEach(p => mergedPdf.addPage(p));
+      } catch (err) {
+        console.error(`Failed to draw PDF page for ${cardHeader}:`, err);
+        buildErrors.push(`${cardHeader}: ${err.message || err}`);
       }
-    } catch (err) {
-      if (window.SHREEJI_DEBUG) console.error(`Failed to draw PDF page for iframe ${i}:`, err);
+    }
+
+    if (mergedPdf.getPageCount() === 0) {
+      throw new Error(buildErrors[0] || 'Could not render any certificate pages.');
+    }
+
+    const mergedBytes = await mergedPdf.save();
+    const mergedBlob = new Blob([mergedBytes], { type: 'application/pdf' });
+    return {
+      _blob: mergedBlob,
+      output(type) {
+        if (type === 'bloburi') return URL.createObjectURL(mergedBlob);
+        if (type === 'arraybuffer') return mergedBytes.buffer;
+        return mergedBlob;
+      }
+    };
+  }
+
+  // Legacy fallback if PDFLib is unavailable
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+  const orgAddPage = doc.addPage;
+  const orgSetPage = doc.setPage;
+  const orgGetPages = doc.internal.getNumberOfPages;
+
+  for (let i = 0; i < iframes.length; i++) {
+    const iframe = iframes[i];
+    const iframeWindow = iframe.contentWindow;
+    if (includeLetterhead && typeof iframeWindow.prepareImages === 'function') {
+      try { await iframeWindow.prepareImages(); } catch (e) {}
+    }
+    if (i > 0) doc.addPage();
+    const currentStartPage = doc.internal.getNumberOfPages();
+    doc.setPage(currentStartPage);
+    let pageCount = 1;
+    doc.addPage = function(...args) {
+      const res = orgAddPage.apply(doc, args);
+      pageCount++;
+      return res;
+    };
+    doc.setPage = function(pageNum) {
+      return orgSetPage.call(doc, currentStartPage + pageNum - 1);
+    };
+    doc.internal.getNumberOfPages = function() {
+      return pageCount;
+    };
+
+    try {
+      const details = typeof iframeWindow.getFormDetails === 'function' ? iframeWindow.getFormDetails() : {};
+      if (typeof iframeWindow.addCertificateDetails === 'function') {
+        iframeWindow.addCertificateDetails(doc, details);
+      } else if (typeof iframeWindow.safeAddCertificateDetails === 'function') {
+        iframeWindow.safeAddCertificateDetails(doc, details);
+      }
+      if (includeLetterhead && typeof iframeWindow.applyLetterhead === 'function') {
+        await iframeWindow.applyLetterhead(doc);
+      }
+      const addQR = iframeWindow.addQRCodeToPDF || window.addQRCodeToPDF;
+      if (typeof addQR === 'function') addQR(doc, details.certificateNumber);
     } finally {
-      // Restore original functions
       doc.addPage = orgAddPage;
       doc.setPage = orgSetPage;
       doc.internal.getNumberOfPages = orgGetPages;
     }
   }
-  
   return doc;
 }
 
@@ -1425,11 +1496,9 @@ async function previewAllCertificates() {
     const pdfUrl  = URL.createObjectURL(pdfBlob);
     
     window.showGlobalPreviewModal(pdfUrl);
-    
-    setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
     Loader.hide();
   } catch (err) {
-    if (window.SHREEJI_DEBUG) console.error(err);
+    console.error(err);
     Loader.error('Failed to generate preview: ' + err.message);
   }
 }
@@ -1573,7 +1642,6 @@ async function saveAllCertificates(forceSave = false) {
         window.showGlobalPreviewModal(pdfUrl, function() {
           saveAllCertificates(true);
         });
-        setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
       } else {
         alert('Could not generate preview.');
       }
@@ -1593,62 +1661,68 @@ async function saveAllCertificates(forceSave = false) {
     saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
   }
 
-  // Pre-open combined tab synchronously to avoid popup blocker blocking final combined PDF
-  const combinedWindow = window.open('about:blank', '_blank');
-  if (combinedWindow) {
-    try {
-      combinedWindow.document.write('<!DOCTYPE html><html><head><title>Combined Certificate PDF</title><style>body{font-family:sans-serif;display:flex;justify-content:center;align-items:center;height:100vh;margin:0;background:#f8fafc;color:#1e293b;}.loader{text-align:center;}.spinner{border:4px solid #e2e8f0;border-top:4px solid #0284c7;border-radius:50%;width:44px;height:44px;animation:spin 0.8s linear infinite;margin:0 auto 16px;}@keyframes spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}</style></head><body><div class="loader"><div class="spinner"></div><h2>Saving certificates & generating combined PDF...</h2><p>Please wait...</p></div></body></html>');
-    } catch (e) {}
-  }
-  
-  Loader.show('Saving all certificates to database...');
+  Loader.show('Preparing certificate numbers...');
   let successCount = 0;
   let errorCount = 0;
   const errors = [];
-  
-  // 1. Sequentially save each instrument certificate to DB
+
+  // Pre-fetch next certificate numbers once per distinct instrument slug to avoid serial round-trips
+  const slugBaseCache = {};
+  const uniqueSlugsToFetch = new Set();
+  for (let i = 0; i < iframes.length; i++) {
+    try {
+      const w = iframes[i].contentWindow;
+      const urlParams = new URLSearchParams(w.location.search);
+      if (!urlParams.get('id') && !(w.CURRENT_CERT_ID) && w.INSTRUMENT_SLUG) {
+        uniqueSlugsToFetch.add(w.INSTRUMENT_SLUG);
+      }
+    } catch (e) {}
+  }
+
+  await Promise.all(Array.from(uniqueSlugsToFetch).map(async (slug) => {
+    try {
+      const response = await fetch(SHREEJI_CONFIG.apiBase + '/get_next_certificate_number.php?instrument_type=' + encodeURIComponent(slug));
+      const result = await response.json();
+      if (result.success && result.next_certificate_number) {
+        slugBaseCache[slug] = result.next_certificate_number;
+      }
+    } catch (e) {}
+  }));
+
+  // 1. Sequentially assign final unique certificate numbers & save each instrument certificate
   for (let i = 0; i < iframes.length; i++) {
     const iframe = iframes[i];
     const cardHeader = iframe.closest('.instrument-wrapper-card').querySelector('h3').textContent.trim();
-    
+
     Loader.show(`Saving ${cardHeader} (${i + 1}/${iframes.length})...`);
-    
+
     try {
       const iframeWindow = iframe.contentWindow;
       const iframeDoc = iframe.contentDocument || iframeWindow.document;
       const slug = iframeWindow.INSTRUMENT_SLUG;
       const certNumInput = iframeDoc.getElementById('certificateNumber');
-      
-      // Query the database counter for a fresh next certificate number to prevent collision
+
       const urlParams = new URLSearchParams(iframeWindow.location.search);
-      const isNew = !urlParams.get('id');
-      
-      if (isNew && slug && certNumInput) {
-        try {
-          const response = await fetch(SHREEJI_CONFIG.apiBase + '/get_next_certificate_number.php?instrument_type=' + slug);
-          const result = await response.json();
-          if (result.success && result.next_certificate_number) {
-            let finalCertNo = result.next_certificate_number;
-            if (typeof window.getUniqueCertificateNumber === 'function') {
-              finalCertNo = window.getUniqueCertificateNumber(slug, finalCertNo, iframeWindow);
-            }
-            certNumInput.value = finalCertNo;
-            certNumInput.readOnly = true;
-            certNumInput.dispatchEvent(new Event('input', { bubbles: true }));
-            certNumInput.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        } catch (err) {
-          if (window.SHREEJI_DEBUG) console.error('Failed to update certificate number before saving:', err);
+      const isNew = !urlParams.get('id') && !iframeWindow.CURRENT_CERT_ID;
+
+      if (isNew && slug && certNumInput && slugBaseCache[slug]) {
+        let finalCertNo = slugBaseCache[slug];
+        if (typeof window.getUniqueCertificateNumber === 'function') {
+          finalCertNo = window.getUniqueCertificateNumber(slug, finalCertNo, iframeWindow);
         }
+        certNumInput.value = finalCertNo;
+        certNumInput.readOnly = true;
+        certNumInput.dispatchEvent(new Event('input', { bubbles: true }));
+        certNumInput.dispatchEvent(new Event('change', { bubbles: true }));
+        slugBaseCache[slug] = window.incrementCertificateNo(finalCertNo);
       }
-      
-      // Temporarily disable window.open inside the iframe to prevent popup blocker errors
+
+      // Temporarily disable window.open inside the iframe to prevent popup tabs during bulk save
       const originalOpen = iframeWindow.open;
       iframeWindow.open = function() { return null; };
-      
+
       const result = await saveIframePromise(iframe);
-      
-      // Restore window.open
+
       iframeWindow.open = originalOpen;
       if (result.success) {
         successCount++;
@@ -1662,40 +1736,34 @@ async function saveAllCertificates(forceSave = false) {
     }
   }
 
-  Loader.hide();
-
   if (errorCount === 0 && successCount > 0) {
     Loader.show('Generating combined PDF...');
     try {
       const doc = await generateUnifiedPDF(true);
+      Loader.hide();
       if (doc) {
         const pdfBlob = doc.output('blob');
         const pdfUrl = URL.createObjectURL(pdfBlob);
-        if (combinedWindow && !combinedWindow.closed) {
-          combinedWindow.location.href = pdfUrl;
-        } else {
-          window.open(pdfUrl, '_blank');
+        if (typeof Toast !== 'undefined') {
+          Toast.success(`All ${successCount} certificate(s) saved successfully!`);
         }
-      } else if (combinedWindow && !combinedWindow.closed) {
-        combinedWindow.close();
+        // Show finished combined PDF cleanly inside the in-page preview modal instead of opening a blank loading tab
+        window.showGlobalPreviewModal(pdfUrl);
+      } else if (typeof Loader !== 'undefined') {
+        Loader.success(`Saved ${successCount} certificate(s) successfully!`);
       }
     } catch (pdfErr) {
+      Loader.hide();
+      if (typeof Loader !== 'undefined') Loader.success(`Saved ${successCount} certificate(s) successfully!`);
       if (window.SHREEJI_DEBUG) console.error('Failed to generate combined PDF:', pdfErr);
-      if (combinedWindow && !combinedWindow.closed) {
-        combinedWindow.close();
-      }
     }
-    if (typeof Loader !== 'undefined') Loader.success('All certificates saved successfully! 🎉');
-    alert(`Successfully saved ${successCount} certificate(s)! Combined PDF opened.`);
-    window.location.href = 'index.php';
-  } else if (errorCount > 0) {
-    if (combinedWindow && !combinedWindow.closed) {
-      combinedWindow.close();
-    }
-    alert(`Saved ${successCount} certificate(s).\nEncountered ${errorCount} error(s):\n- ${errors.join('\n- ')}`);
+    const unsavedBanner = document.getElementById('globalUnsavedReminder');
+    if (unsavedBanner) unsavedBanner.style.display = 'none';
+    if (typeof updateBatchActionsLock === 'function') updateBatchActionsLock();
   } else {
-    if (combinedWindow && !combinedWindow.closed) {
-      combinedWindow.close();
+    Loader.hide();
+    if (errorCount > 0) {
+      alert(`Saved ${successCount} certificate(s).\nEncountered ${errorCount} error(s):\n- ${errors.join('\n- ')}`);
     }
   }
 
@@ -2122,4 +2190,5 @@ document.addEventListener('DOMContentLoaded', () => {
   <i class="fas fa-chevron-up"></i>
 </button>
 
+<script src="<?= APP_URL ?>/assets/js/pdf-lib.min.js"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>

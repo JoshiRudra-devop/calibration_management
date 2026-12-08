@@ -32,58 +32,43 @@ function cloudinaryUpload(string $filePathOrData, string $publicId, bool $isRawD
     $sigString = implode('&', $sigParts) . CLOUDINARY_API_SECRET;
     $signature = sha1($sigString);
 
-    // Prepare multipart body
-    $boundary = '----CloudinaryBoundary' . uniqid();
-    $body     = '';
-
-    $fields = array_merge($params, [
-        'api_key'   => CLOUDINARY_API_KEY,
-        'signature' => $signature,
-    ]);
-
-    foreach ($fields as $key => $value) {
-        $body .= "--{$boundary}\r\n";
-        $body .= "Content-Disposition: form-data; name=\"{$key}\"\r\n\r\n";
-        $body .= "{$value}\r\n";
-    }
-
-    // File part
-    if ($isRawData) {
-        $fileContent = $filePathOrData;
-        $filename    = $publicId . '.pdf';
-    } else {
-        $fileContent = file_get_contents($filePathOrData);
-        $filename    = basename($filePathOrData);
-    }
-
-    $body .= "--{$boundary}\r\n";
-    $body .= "Content-Disposition: form-data; name=\"file\"; filename=\"{$filename}\"\r\n";
-    $body .= "Content-Type: application/pdf\r\n\r\n";
-    $body .= $fileContent . "\r\n";
-    $body .= "--{$boundary}--\r\n";
-
     $url = 'https://api.cloudinary.com/v1_1/' . CLOUDINARY_CLOUD_NAME . '/auto/upload';
 
-    $opts = [
-        'http' => [
-            'method'        => 'POST',
-            'header'        => "Content-Type: multipart/form-data; boundary={$boundary}\r\n" .
-                               "Content-Length: " . strlen($body) . "\r\n",
-            'content'       => $body,
-            'timeout'       => 60,
-            'ignore_errors' => true,
-        ],
-        'ssl' => [
-            'verify_peer'      => false,
-            'verify_peer_name' => false,
-        ],
-    ];
-
-    $response = @file_get_contents($url, false, stream_context_create($opts));
-
-    if ($response === false) {
-        // Fallback: try cURL
+    if (function_exists('curl_init')) {
+        // Use cURL directly first to avoid stream_context SSL/IPv6 stalls on shared hosts
         $response = cloudinaryCurl($url, $fields, $fileContent, $filename);
+    } else {
+        $boundary = '----CloudinaryBoundary' . uniqid();
+        $body     = '';
+        foreach ($fields as $key => $value) {
+            $body .= "--{$boundary}\r\n";
+            $body .= "Content-Disposition: form-data; name=\"{$key}\"\r\n\r\n";
+            $body .= "{$value}\r\n";
+        }
+        $body .= "--{$boundary}\r\n";
+        $body .= "Content-Disposition: form-data; name=\"file\"; filename=\"{$filename}\"\r\n";
+        $body .= "Content-Type: application/pdf\r\n\r\n";
+        $body .= $fileContent . "\r\n";
+        $body .= "--{$boundary}--\r\n";
+
+        $opts = [
+            'http' => [
+                'method'        => 'POST',
+                'header'        => "Content-Type: multipart/form-data; boundary={$boundary}\r\n" .
+                                   "Content-Length: " . strlen($body) . "\r\n",
+                'content'       => $body,
+                'timeout'       => 35,
+                'ignore_errors' => true,
+            ],
+            'ssl' => [
+                'verify_peer'      => false,
+                'verify_peer_name' => false,
+            ],
+        ];
+        $response = @file_get_contents($url, false, stream_context_create($opts));
+        if ($response === false) {
+            throw new RuntimeException('Cloudinary upload connection failed.');
+        }
     }
 
     $result = json_decode($response, true);
@@ -115,7 +100,9 @@ function cloudinaryCurl(string $url, array $fields, string $fileContent, string 
         CURLOPT_POST           => true,
         CURLOPT_POSTFIELDS     => $postFields,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT        => 35,
+        CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
         CURLOPT_SSL_VERIFYPEER => false,
         CURLOPT_SSL_VERIFYHOST => false,
     ]);

@@ -115,10 +115,10 @@ if (!headers_sent()) {
         "script-src 'self' 'unsafe-inline' cdnjs.cloudflare.com; " .
         "style-src 'self' 'unsafe-inline' fonts.googleapis.com cdnjs.cloudflare.com; " .
         "font-src 'self' fonts.gstatic.com cdnjs.cloudflare.com data:; " .
-        "img-src 'self' data: res.cloudinary.com *.cloudinary.com; " .
-        "connect-src 'self' api.cloudinary.com; " .
-        "frame-src 'self'; " .
-        "object-src 'none'; " .
+        "img-src 'self' data: blob: res.cloudinary.com *.cloudinary.com; " .
+        "connect-src 'self' api.cloudinary.com blob: data:; " .
+        "frame-src 'self' blob: data:; " .
+        "object-src 'self' blob:; " .
         "base-uri 'self'; " .
         "form-action 'self';"
     );

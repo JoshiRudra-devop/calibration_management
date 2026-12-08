@@ -369,20 +369,32 @@ function initCardSearch(inputId = 'cardSearch', gridId = 'cardsGrid') {
   });
 }
 
-// ── Image → base64 ───────────────────────────────────────
+// ── Image → base64 (preserves native JPEG/PNG bytes to avoid 10x PNG bloat) ──
 function imgToB64(url) {
-  return new Promise(resolve => {
-    const img = new Image();
-    img.crossOrigin = 'Anonymous';
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      c.getContext('2d').drawImage(img, 0, 0);
-      resolve(c.toDataURL('image/png'));
-    };
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
+  const isJpeg = /\.jpe?g(\?|$)/i.test(url);
+  return fetch(url)
+    .then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.blob();
+    })
+    .then(blob => new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    }))
+    .catch(() => new Promise(resolve => {
+      const img = new Image();
+      img.crossOrigin = 'Anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        c.getContext('2d').drawImage(img, 0, 0);
+        resolve(c.toDataURL(isJpeg ? 'image/jpeg' : 'image/png', 0.85));
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    }));
 }
 
 // Preload images once

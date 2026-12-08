@@ -69,6 +69,7 @@ $expiringMasters = !empty($_SESSION['user_id']) ? checkMasterInstrumentsExpirati
             <div class="preview-modal-header" style="display: flex; align-items: center; justify-content: space-between;">
               <h3><i class="fas fa-file-pdf"></i> Document Preview</h3>
               <div style="display: flex; align-items: center; gap: 10px;">
+                <a id="previewDownloadBtn" href="#" download="Combined_Certificates.pdf" style="display: none; background:#0284c7; color:#fff; text-decoration:none; padding:7px 14px; border-radius:6px; font-weight:700; font-size:13px; align-items:center; gap:6px;"><i class="fas fa-download"></i> Download PDF</a>
                 <div id="previewConfirmContainer" style="display: none;"></div>
                 <button class="preview-modal-close" onclick="closeGlobalPreviewModal()"><i class="fas fa-times"></i></button>
               </div>
@@ -86,7 +87,12 @@ $expiringMasters = !empty($_SESSION['user_id']) ? checkMasterInstrumentsExpirati
           if (overlay) {
             overlay.classList.remove('show');
             setTimeout(() => {
-              document.getElementById('globalPreviewIframe').src = '';
+              const iframeEl = document.getElementById('globalPreviewIframe');
+              if (iframeEl) iframeEl.src = 'about:blank';
+              if (window._activePreviewBlobUrl) {
+                try { URL.revokeObjectURL(window._activePreviewBlobUrl); } catch (e) {}
+                window._activePreviewBlobUrl = null;
+              }
               const confirmContainer = document.getElementById('previewConfirmContainer');
               if (confirmContainer) {
                 confirmContainer.style.display = 'none';
@@ -103,11 +109,18 @@ $expiringMasters = !empty($_SESSION['user_id']) ? checkMasterInstrumentsExpirati
           }
         });
       }
-      
+
+      if (window._activePreviewBlobUrl && window._activePreviewBlobUrl !== pdfUrl) {
+        try { URL.revokeObjectURL(window._activePreviewBlobUrl); } catch (e) {}
+      }
+      window._activePreviewBlobUrl = (typeof pdfUrl === 'string' && pdfUrl.startsWith('blob:')) ? pdfUrl : null;
+
       document.getElementById('globalPreviewIframe').src = pdfUrl;
+      const dlBtn = document.getElementById('previewDownloadBtn');
       const confirmContainer = document.getElementById('previewConfirmContainer');
       if (confirmContainer) {
         if (typeof onConfirmSave === 'function') {
+          if (dlBtn) dlBtn.style.display = 'none';
           confirmContainer.style.display = 'block';
           confirmContainer.innerHTML = `<button id="previewConfirmSaveBtn" style="background:#00796b; color:#fff; border:none; padding:7px 15px; border-radius:6px; font-weight:700; font-size:13px; cursor:pointer; display:flex; align-items:center; gap:6px;"><i class="fas fa-save"></i> Confirm & Save All</button>`;
           const confirmBtn = document.getElementById('previewConfirmSaveBtn');
@@ -120,6 +133,10 @@ $expiringMasters = !empty($_SESSION['user_id']) ? checkMasterInstrumentsExpirati
         } else {
           confirmContainer.style.display = 'none';
           confirmContainer.innerHTML = '';
+          if (dlBtn && pdfUrl) {
+            dlBtn.href = pdfUrl;
+            dlBtn.style.display = 'inline-flex';
+          }
         }
       }
       

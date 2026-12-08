@@ -218,12 +218,12 @@ if (!empty($_FILES['pdf_file']['tmp_name'])) {
         error_log('Cloudinary upload error: ' . $e->getMessage());
     }
 } elseif (!empty($data['pdf_base64'])) {
-    // Base64 encoded PDF from JS — validate before decoding
+    // Base64 encoded PDF from JS — decode once cleanly
     $b64Stripped = preg_replace('#^data:[^;]+;base64,#', '', $data['pdf_base64']);
-    if (!base64_decode($b64Stripped, true)) {
+    $raw = base64_decode($b64Stripped, true);
+    if ($raw === false) {
         jsonResponse(false, 'Invalid PDF data.', [], 422);
     }
-    $raw = base64_decode($b64Stripped);
     if (strlen($raw) > PDF_MAX_BYTES) {
         jsonResponse(false, 'PDF file exceeds the 50 MB size limit.', [], 422);
     }

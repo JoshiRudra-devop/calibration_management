@@ -957,6 +957,8 @@ body {
 }
 .preview-modal-body {
   flex: 1;
+  min-height: 0;
+  display: flex;
   background: #f1f5f9;
   padding: 1rem;
 }
