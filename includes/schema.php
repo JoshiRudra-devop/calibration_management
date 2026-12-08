@@ -12,18 +12,92 @@ function createTableWithFkFallback(PDO $db, string $sqlWithFk, string $sqlWithou
     }
 }
 
+function ensureInstrumentTypesSeeded(PDO $db): void {
+    static $seeded = false;
+    if ($seeded || !empty($_SESSION['_instruments_v6_done'])) {
+        $seeded = true;
+        return;
+    }
+
+    $markerFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_instr_v6_' . md5(DB_HOST . '_' . DB_NAME) . '.lock';
+    if (@file_exists($markerFile)) {
+        $seeded = true;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_instruments_v6_done'] = true;
+        }
+        return;
+    }
+
+    $newInstruments = [
+        ['slug' => 'measuring_jug', 'label' => 'Measuring Jug',       'has_make' => 0, 'has_serial' => 1, 'has_model' => 0, 'has_capacity' => 0, 'has_size' => 1, 'has_quantity' => 0, 'prefix' => 'MJ'],
+        ['slug' => 'hot_plate',     'label' => 'Electrical Hot Plate', 'has_make' => 1, 'has_serial' => 1, 'has_model' => 0, 'has_capacity' => 1, 'has_size' => 0, 'has_quantity' => 0, 'prefix' => 'HP'],
+        ['slug' => 'proctor_mould', 'label' => 'Proctor Mould',        'has_make' => 0, 'has_serial' => 1, 'has_model' => 0, 'has_capacity' => 0, 'has_size' => 1, 'has_quantity' => 0, 'prefix' => 'PM'],
+        ['slug' => 'cbr_mould',     'label' => 'CBR Mould',            'has_make' => 0, 'has_serial' => 0, 'has_model' => 0, 'has_capacity' => 0, 'has_size' => 1, 'has_quantity' => 1, 'prefix' => 'CBR'],
+        ['slug' => 'proving_ring',  'label' => 'Proving Ring',         'has_make' => 1, 'has_serial' => 1, 'has_model' => 0, 'has_capacity' => 1, 'has_size' => 0, 'has_quantity' => 0, 'prefix' => 'PR'],
+        ['slug' => 'tds_meter',     'label' => 'TDS Meter',            'has_make' => 1, 'has_serial' => 1, 'has_model' => 0, 'has_capacity' => 1, 'has_size' => 0, 'has_quantity' => 0, 'prefix' => 'TDS'],
+    ];
+
+    try {
+        $findTypeStmt = $db->prepare("SELECT id FROM instrument_types WHERE slug = ? LIMIT 1");
+        $insTypeStmt = $db->prepare("INSERT INTO instrument_types (slug, label, has_make, has_serial, has_model, has_capacity, has_size, has_quantity, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $findCounterStmt = $db->prepare("SELECT id FROM certificate_counter WHERE instrument_type_id = ? LIMIT 1");
+        $insCounterStmt = $db->prepare("INSERT INTO certificate_counter (instrument_type_id, prefix, current_no, current_year, current_month) VALUES (?, ?, 0, ?, ?)");
+
+        $maxSort = (int) $db->query("SELECT COALESCE(MAX(sort_order), 0) FROM instrument_types WHERE slug <> 'full_lab'")->fetchColumn();
+        $year = (int) date('Y');
+        $month = (int) date('n');
+
+        foreach ($newInstruments as $item) {
+            $findTypeStmt->execute([$item['slug']]);
+            $typeId = $findTypeStmt->fetchColumn();
+            if (!$typeId) {
+                $maxSort++;
+                $insTypeStmt->execute([
+                    $item['slug'],
+                    $item['label'],
+                    $item['has_make'],
+                    $item['has_serial'],
+                    $item['has_model'],
+                    $item['has_capacity'],
+                    $item['has_size'],
+                    $item['has_quantity'],
+                    $maxSort
+                ]);
+                $typeId = (int) $db->lastInsertId();
+            } else {
+                $typeId = (int) $typeId;
+            }
+
+            $findCounterStmt->execute([$typeId]);
+            if (!$findCounterStmt->fetchColumn()) {
+                $insCounterStmt->execute([$typeId, $item['prefix'], $year, $month]);
+            }
+        }
+
+        @file_put_contents($markerFile, date('c'));
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_instruments_v6_done'] = true;
+        }
+        $seeded = true;
+    } catch (Throwable $e) {
+        error_log('ensureInstrumentTypesSeeded warning: ' . $e->getMessage());
+    }
+}
+
 function ensureAdminSchema(PDO $db): void {
+    ensureInstrumentTypesSeeded($db);
+
     static $done = false;
-    if ($done || !empty($_SESSION['_schema_v4_done'])) {
+    if ($done || !empty($_SESSION['_schema_v5_done'])) {
         $done = true;
         return;
     }
 
-    $markerFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_schema_v4_' . md5(DB_HOST . '_' . DB_NAME) . '.lock';
+    $markerFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_schema_v5_' . md5(DB_HOST . '_' . DB_NAME) . '.lock';
     if (@file_exists($markerFile)) {
         $done = true;
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_schema_v4_done'] = true;
+            $_SESSION['_schema_v5_done'] = true;
         }
         return;
     }
@@ -134,7 +208,7 @@ function ensureAdminSchema(PDO $db): void {
 
         @file_put_contents($markerFile, date('c'));
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_schema_v4_done'] = true;
+            $_SESSION['_schema_v5_done'] = true;
         }
         $done = true;
     } catch (Throwable $e) {

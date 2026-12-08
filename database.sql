@@ -76,7 +76,13 @@ VALUES
   ('vernier_caliper',  'Vernier Caliper',                 1,0,0,0,1,0,23),
   ('weight_balance',   'Weight Balance',                  1,1,0,1,0,0,24),
   ('weigh_batcher',    'Weigh Batcher',                   1,1,0,1,0,0,25),
-  ('full_lab',         'Full Lab Report',                 0,0,0,0,0,0,26);
+  ('full_lab',         'Full Lab Report',                 0,0,0,0,0,0,26),
+  ('measuring_jug',    'Measuring Jug',                   0,1,0,0,1,0,27),
+  ('hot_plate',        'Electrical Hot Plate',            1,1,0,1,0,0,28),
+  ('proctor_mould',    'Proctor Mould',                   0,1,0,0,1,0,29),
+  ('cbr_mould',        'CBR Mould',                       0,0,0,0,1,1,30),
+  ('proving_ring',     'Proving Ring',                    1,1,0,1,0,0,31),
+  ('tds_meter',        'TDS Meter',                       1,1,0,1,0,0,32);
 
 -- ── Parties (customers) ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS parties (
@@ -128,7 +134,13 @@ INSERT IGNORE INTO certificate_counter (instrument_type_id, prefix, current_no, 
   (23, 'VC', 0, 2026, 6),
   (24, 'WB', 0, 2026, 6),
   (25, 'VBC', 0, 2026, 6),
-  (26, 'FL', 1, 2026, 6);
+  (26, 'FL', 1, 2026, 6),
+  (27, 'MJ', 0, 2026, 12),
+  (28, 'HP', 0, 2026, 12),
+  (29, 'PM', 0, 2026, 12),
+  (30, 'CBR', 0, 2026, 12),
+  (31, 'PR', 0, 2026, 12),
+  (32, 'TDS', 0, 2026, 12);
 
 -- ── Certificates (master) ─────────────────────────────────────
 CREATE TABLE IF NOT EXISTS certificates (

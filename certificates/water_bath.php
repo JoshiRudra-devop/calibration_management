@@ -44,7 +44,7 @@ $instrumentId = $instrument['id'] ?? null;
         <div style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
           <input type="text" id="serialNo" required>
           <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
-            <input type="checkbox" id="useCertNoAsSerial" style="width: auto; margin: 0; cursor: pointer;" onchange="toggleCertNoAsSerial()">
+            <input type="checkbox" id="useCertNoAsSerial" style="width: auto; margin: 0; cursor: pointer;" onchange="toggleCertNoAsSerial()" checked>
             <label for="useCertNoAsSerial" style="font-weight: normal; font-size: 12px; cursor: pointer; display: inline; margin: 0; user-select: none;">Use Certificate No. as Serial No.</label>
           </div>
         </div>

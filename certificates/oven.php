@@ -26,7 +26,7 @@ $instrumentId = $instrument['id'] ?? null;
         <div style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
           <input type="text" id="serialNo" required>
           <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
-            <input type="checkbox" id="useCertNoAsSerial" style="width: auto; margin: 0; cursor: pointer;" onchange="toggleCertNoAsSerial()">
+            <input type="checkbox" id="useCertNoAsSerial" style="width: auto; margin: 0; cursor: pointer;" onchange="toggleCertNoAsSerial()" checked>
             <label for="useCertNoAsSerial" style="font-weight: normal; font-size: 12px; cursor: pointer; display: inline; margin: 0; user-select: none;">Use Certificate No. as Serial No.</label>
           </div>
         </div>
@@ -64,21 +64,23 @@ $instrumentId = $instrument['id'] ?? null;
 
       <!-- Temperature Readings Section -->
       <div style="margin-top: 20px; background: #f8fafc; padding: 15px; border-radius: 8px; border: 1px solid #e2e8f0;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
           <div>
             <h4 style="margin:0; color: #1e293b;">Temperature Calibration Readings (°C):</h4>
             <span style="font-size: 11px; color: #64748b; font-weight: 500;">Accepted Thermal Error Limit: <strong>±1.0% of set temp / ±2.0 °C to ±5.0 °C</strong> as per IS 6365 / IS 2720</span>
           </div>
-          <div style="display: flex; gap: 6px;">
-            <button type="button" onclick="setZeroErrorOvenReadings()" style="background: #00796b; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 4px;">
-              ✨ 0.0% Ideal Error
+          <div class="readings-toggle-controls">
+            <input type="checkbox" id="useRandomReadings" hidden>
+            <button type="button" id="btnToggleRandomReadings" class="readings-toggle-btn" aria-pressed="false">
+              <span class="readings-toggle-track"><span class="readings-toggle-thumb"></span></span>
+              <span>🎲 Random Readings (±1% Limit)</span>
             </button>
-            <button type="button" onclick="generateRandomOvenReadings()" style="background: #1e293b; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 4px;">
-              🎲 Random (±1% Limit)
+            <button type="button" id="btnRerollRandomReadings" class="readings-reroll-btn" style="display: none;">
+              🎲 Re-roll
             </button>
           </div>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+        <div id="readingsFieldsContainer" style="display: none; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px;">
           <div class="title_input_pair">
             <label for="ind1">50 °C - Indicated / Master (°C):</label>
             <div style="display:flex; gap:6px;">
@@ -174,9 +176,19 @@ $instrumentId = $instrument['id'] ?? null;
     }
 
     document.addEventListener("DOMContentLoaded", function() {
-      const urlParams = new URLSearchParams(window.location.search);
-      if (!urlParams.get('id')) {
-        setZeroErrorOvenReadings();
+      if (typeof setupReadingsToggle === 'function') {
+        setupReadingsToggle({
+          onIdeal: setZeroErrorOvenReadings,
+          onRandom: generateRandomOvenReadings,
+          detectCustom: (fd) => {
+            const setTemps = [50, 100, 150, 200, 250, 300];
+            return setTemps.some((temp, idx) => {
+              const i = idx + 1;
+              const def = temp.toFixed(1);
+              return (fd['ind' + i] && fd['ind' + i] !== def) || (fd['mst' + i] && fd['mst' + i] !== def);
+            });
+          }
+        });
       }
     });
 

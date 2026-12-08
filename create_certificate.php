@@ -4,12 +4,14 @@
 //  Allows filling company details once and dynamically loading instrument forms.
 // ============================================================
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/schema.php';
 $pageTitle  = 'New Report â€“ Calibration Management System';
 $activePage = 'create_certificate';
 include __DIR__ . '/includes/header.php';
 
 // Fetch instrument types from DB for the modal selection
 $db = getDB();
+ensureInstrumentTypesSeeded($db);
 $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN ('full_lab', 'try_instrument') ORDER BY sort_order")->fetchAll();
 ?>
 

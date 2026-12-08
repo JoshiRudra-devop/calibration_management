@@ -182,6 +182,12 @@ const INSTRUMENT_LABELS = {
   'vernier_caliper': 'Vernier Caliper',
   'weight_balance': 'Weight Balance',
   'weigh_batcher': 'Weigh Batcher',
+  'measuring_jug': 'Measuring Jug',
+  'hot_plate': 'Electrical Hot Plate',
+  'proctor_mould': 'Proctor Mould',
+  'cbr_mould': 'CBR Mould',
+  'proving_ring': 'Proving Ring',
+  'tds_meter': 'TDS Meter',
   'full_lab': 'Full Lab Report'
 };
 

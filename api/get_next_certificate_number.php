@@ -4,6 +4,7 @@
 //  GET /api/get_next_certificate_number.php?instrument_type=autolevel
 // ============================================================
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/schema.php';
 requireLogin();
 
 // Rate limit — 120 requests/IP/min prevents bulk enumeration
@@ -18,6 +19,7 @@ if (!$slug) {
 }
 
 $db = getDB();
+ensureInstrumentTypesSeeded($db);
 
 try {
     // 1. Resolve instrument type id

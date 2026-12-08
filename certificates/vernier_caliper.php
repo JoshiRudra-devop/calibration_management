@@ -26,7 +26,7 @@ $instrumentId = $instrument['id'] ?? null;
         <div style="display: flex; flex-direction: column; gap: 4px; width: 100%;">
           <input type="text" id="serialNo" required>
           <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
-            <input type="checkbox" id="useCertNoAsSerial" style="width: auto; margin: 0; cursor: pointer;" onchange="toggleCertNoAsSerial()">
+            <input type="checkbox" id="useCertNoAsSerial" style="width: auto; margin: 0; cursor: pointer;" onchange="toggleCertNoAsSerial()" checked>
             <label for="useCertNoAsSerial" style="font-weight: normal; font-size: 12px; cursor: pointer; display: inline; margin: 0; user-select: none;">Use Certificate No. as Serial No.</label>
           </div>
         </div>
@@ -71,15 +71,21 @@ $instrumentId = $instrument['id'] ?? null;
 
       <!-- Interactive Calibration Test Data Section -->
       <div style="margin-top: 20px; padding: 15px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <h4 style="margin: 0; color: #1e293b; font-size: 14px; text-transform: uppercase;">Calibration Readings (IS 3651 / ISO 13385-1)</h4>
-          <div style="display: flex; gap: 8px;">
-            <button type="button" onclick="setZeroErrorReadings()" style="background: #0284c7; color: white; border: none; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer; font-weight: 600;">✨ 0.0% Ideal Error</button>
-            <button type="button" onclick="generateRandomReadings()" style="background: #4f46e5; color: white; border: none; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer; font-weight: 600;">🎲 Random (±0.02 mm Limit)</button>
+          <div class="readings-toggle-controls">
+            <input type="checkbox" id="useRandomReadings" hidden>
+            <button type="button" id="btnToggleRandomReadings" class="readings-toggle-btn" aria-pressed="false">
+              <span class="readings-toggle-track"><span class="readings-toggle-thumb"></span></span>
+              <span>🎲 Random Readings (±0.02 mm Limit)</span>
+            </button>
+            <button type="button" id="btnRerollRandomReadings" class="readings-reroll-btn" style="display: none;">
+              🎲 Re-roll
+            </button>
           </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;" id="readingsGrid">
+        <div style="display: none; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px;" id="readingsGrid">
           <!-- Rows will be injected dynamically -->
         </div>
       </div>
@@ -334,8 +340,35 @@ $instrumentId = $instrument['id'] ?? null;
       window.leastCount = leastCount;
     }
 
+    window.restoreDynamicFormFields = function(formData) {
+      updateReadingsForSize();
+      if (!formData) return;
+      for (let i = 1; i <= 5; i++) {
+        ['obsOut', 'obsIn', 'obsDep'].forEach(prefix => {
+          const el = document.getElementById(prefix + i);
+          if (el && formData[prefix + i] !== undefined) el.value = formData[prefix + i];
+        });
+      }
+    };
+
     document.addEventListener("DOMContentLoaded", function() {
       updateReadingsForSize();
+      if (typeof setupReadingsToggle === 'function') {
+        setupReadingsToggle({
+          fieldsBoxId: 'readingsGrid',
+          onIdeal: setZeroErrorReadings,
+          onRandom: generateRandomReadings,
+          detectCustom: (fd) => {
+            const sizeVal = fd.size || '200 mm';
+            const cfg = nominalConfigs[sizeVal] || nominalConfigs['200 mm'];
+            return cfg.steps.some((nom, idx) => {
+              const i = idx + 1;
+              const def = nom.toFixed(2);
+              return ['obsOut', 'obsIn', 'obsDep'].some(p => fd[p + i] && fd[p + i] !== def);
+            });
+          }
+        });
+      }
     });
 
     window.stickerPdfBlob = null;

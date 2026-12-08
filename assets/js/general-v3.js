@@ -866,7 +866,21 @@ async function prefillForm() {
 
     if (result.success && result.form_data) {
       const formData = result.form_data;
-      
+
+      // Sync "Use Certificate No. as Serial No." state before setting inputs so
+      // custom serial numbers from existing or legacy certificates are never overwritten.
+      const prefillCertCheck = document.getElementById('useCertNoAsSerial');
+      if (prefillCertCheck) {
+        if (Object.prototype.hasOwnProperty.call(formData, 'useCertNoAsSerial')) {
+          prefillCertCheck.checked = Boolean(formData.useCertNoAsSerial);
+        } else if (formData.serialNo && formData.certificateNumber && formData.serialNo !== formData.certificateNumber) {
+          prefillCertCheck.checked = false;
+        }
+        if (typeof window.toggleCertNoAsSerial === 'function') {
+          window.toggleCertNoAsSerial(prefillCertCheck);
+        }
+      }
+
       // Loop through all saved keys and set form values
       for (const [key, value] of Object.entries(formData)) {
         let input = document.getElementById(key);
@@ -874,7 +888,11 @@ async function prefillForm() {
           input = document.getElementById('partyName') || document.getElementById('partyname');
         }
         if (input) {
-          input.value = value;
+          if (input.type === 'checkbox') {
+            input.checked = Boolean(value);
+          } else {
+            input.value = value;
+          }
           // Dispatch input/change event so local listeners update
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -906,6 +924,16 @@ async function prefillForm() {
             if (sInput) sInput.value = value;
           }
         }
+      }
+
+      // 4. Custom dynamic rows/fields hook (e.g., CBR Mould rows, custom Proctor size)
+      if (typeof window.restoreDynamicFormFields === 'function') {
+        window.restoreDynamicFormFields(formData);
+      }
+
+      // 5. Sync Random/Custom Readings toggle visibility after values are restored
+      if (typeof window.syncReadingsToggleState === 'function') {
+        window.syncReadingsToggleState(true, formData);
       }
       
       // 3. Sticker rendering trigger
@@ -1202,5 +1230,65 @@ window.showLoaderSuccess = showLoaderSuccess;
 window.preview = preview;
 window.generatePDF = generatePDF;
 window.generatePDFblankpg = generatePDFblankpg;
+window.setupReadingsToggle = function(opts) {
+  opts = opts || {};
+  const toggleBtn = document.getElementById(opts.toggleBtnId || 'btnToggleRandomReadings');
+  const rerollBtn = document.getElementById(opts.rerollBtnId || 'btnRerollRandomReadings');
+  const checkboxEl = document.getElementById(opts.checkboxId || 'useRandomReadings');
+  const fieldsBox = document.getElementById(opts.fieldsBoxId || 'readingsFieldsContainer');
+  const visibleDisplay = opts.visibleDisplay || 'grid';
+  const onIdeal = typeof opts.onIdeal === 'function' ? opts.onIdeal : () => {};
+  const onRandom = typeof opts.onRandom === 'function' ? opts.onRandom : () => {};
+
+  function applyState(isOn, mode) {
+    if (checkboxEl) checkboxEl.checked = Boolean(isOn);
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('is-active', Boolean(isOn));
+      toggleBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    }
+    if (rerollBtn) rerollBtn.style.display = isOn ? 'inline-flex' : 'none';
+    if (fieldsBox) fieldsBox.style.display = isOn ? visibleDisplay : 'none';
+
+    if (mode === 'random') {
+      onRandom();
+    } else if (mode === 'ideal') {
+      onIdeal();
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const currentlyOn = checkboxEl ? checkboxEl.checked : toggleBtn.classList.contains('is-active');
+      const nextOn = !currentlyOn;
+      applyState(nextOn, nextOn ? 'random' : 'ideal');
+    });
+  }
+
+  if (rerollBtn) {
+    rerollBtn.addEventListener('click', () => {
+      onRandom();
+    });
+  }
+
+  window.syncReadingsToggleState = function(isSavedEdit, formData) {
+    if (!isSavedEdit) {
+      applyState(false, 'ideal');
+      return;
+    }
+    let shouldOpen = false;
+    if (formData && Object.prototype.hasOwnProperty.call(formData, 'useRandomReadings')) {
+      shouldOpen = Boolean(formData.useRandomReadings);
+    } else if (typeof opts.detectCustom === 'function') {
+      shouldOpen = Boolean(opts.detectCustom(formData));
+    }
+    applyState(shouldOpen, 'init');
+  };
+
+  const urlParams = new URLSearchParams(window.location.search);
+  if (!urlParams.get('id')) {
+    applyState(false, 'ideal');
+  }
+};
+
 window.printBlankCertificate = printBlankCertificate;
 window.sharePDF = sharePDF;

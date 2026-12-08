@@ -603,7 +603,7 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
 
         const pdfDoc = await pdfLibObj.PDFDocument.load(pdfBytes);
         let pagesToCopy = pdfDoc.getPageIndices();
-        const isMultiPageInstrument = cert.instrument_slug === 'cube_mould' || cert.instrument_slug === 'sieves';
+        const isMultiPageInstrument = cert.instrument_slug === 'cube_mould' || cert.instrument_slug === 'cbr_mould' || cert.instrument_slug === 'sieves';
         if (!isMultiPageInstrument && pagesToCopy.length > 1) {
           pagesToCopy = [0];
         }
