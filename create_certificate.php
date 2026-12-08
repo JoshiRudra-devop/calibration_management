@@ -420,25 +420,225 @@ $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN 
   .modal-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-    gap: 1.2rem;
+    gap: 1rem;
+    align-items: start;
+  }
+  .inline-instrument-selector {
+    margin-bottom: 2rem;
+    background: #ffffff;
+    padding: 1.5rem;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    border: 1px solid #e2e8f0;
+  }
+  .inline-selector-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+  }
+  .inline-selector-header h3 {
+    margin: 0;
+    color: #2c3e50;
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .inline-selector-hint {
+    font-size: 0.85rem;
+    color: #64748b;
+    font-weight: 500;
+  }
+  .instrument-select-item {
+    display: flex;
+    flex-direction: column;
+    border-radius: 6px;
+    transition: box-shadow 0.2s ease;
   }
   .modal-card {
     background: #f8fafc;
-    border: 1.5px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1.2rem;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 1rem;
     text-align: center;
     cursor: pointer;
-    font-weight: 600;
-    color: var(--primary);
+    font-weight: 500;
+    color: #334155;
     transition: all 0.2s ease;
+    width: 100%;
+    font-family: inherit;
+    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
   }
   .modal-card:hover {
-    background: var(--primary);
-    color: #fff;
-    border-color: var(--primary);
-    transform: translateY(-3px);
-    box-shadow: 0 4px 12px rgba(0, 121, 107, 0.2);
+    background: #f0fdfa;
+    color: #00796b;
+    border-color: #00796b;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 121, 107, 0.14);
+  }
+  .instrument-card-check {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+  }
+  .instrument-select-item.is-selected {
+    box-shadow: 0 4px 12px rgba(0, 121, 107, 0.16);
+  }
+  .instrument-select-item.is-selected .modal-card {
+    background: #00796b;
+    color: #ffffff;
+    border-color: #00796b;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    transform: none;
+    box-shadow: none;
+    font-weight: 600;
+  }
+  .instrument-select-item.is-selected .instrument-card-check {
+    display: inline-flex;
+  }
+  .instrument-qty-control {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    background: #f0fdfa;
+    border: 1.5px solid #00796b;
+    border-top: none;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+    flex-wrap: wrap;
+  }
+  .instrument-select-item.is-selected .instrument-qty-control {
+    display: flex;
+  }
+  .instrument-qty-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #004d40;
+  }
+  .instrument-qty-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .qty-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid #99f6e4;
+    background: #ffffff;
+    color: #00796b;
+    font-weight: 700;
+    font-size: 0.75rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .qty-btn:hover:not(:disabled) {
+    background: #00796b;
+    color: #ffffff;
+    border-color: #00796b;
+  }
+  .qty-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .qty-input {
+    width: 40px;
+    height: 28px;
+    text-align: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: #1e293b;
+    background: #ffffff;
+    -moz-appearance: textfield;
+  }
+  .qty-input::-webkit-outer-spin-button,
+  .qty-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .inline-selector-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 1.5rem;
+    padding-top: 1.1rem;
+    border-top: 1.5px solid #e2e8f0;
+    flex-wrap: wrap;
+  }
+  .inline-selector-summary-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .inline-selector-summary {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #475569;
+  }
+  .btn-clear-selection {
+    background: none;
+    border: none;
+    color: #dc2626;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.25rem 0.4rem;
+    text-decoration: underline;
+    display: none;
+  }
+  .btn-clear-selection.visible {
+    display: inline-block;
+  }
+  .btn-add-selected {
+    background: #00796b;
+    color: #ffffff;
+    border: none;
+    padding: 0.78rem 1.4rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    transition: background 0.2s, opacity 0.2s, transform 0.15s;
+    box-shadow: 0 2px 6px rgba(0, 121, 107, 0.2);
+  }
+  .btn-add-selected:hover:not(:disabled) {
+    background: #00695c;
+    transform: translateY(-1px);
+  }
+  .btn-add-selected:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
   }
 
   @keyframes slideIn {
@@ -523,9 +723,32 @@ $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN 
     .instrument-modal {
       padding: 1.25rem;
     }
+    .inline-instrument-selector {
+      padding: 1rem;
+    }
     .modal-grid {
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
       gap: 0.75rem;
+    }
+    .instrument-qty-control {
+      padding: 0.45rem 0.55rem;
+      gap: 0.35rem;
+      justify-content: center;
+    }
+    .qty-btn {
+      width: 26px;
+      height: 26px;
+    }
+    .qty-input {
+      width: 34px;
+      height: 26px;
+    }
+    .inline-selector-footer {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .btn-add-selected {
+      width: 100%;
     }
     .back-to-top-btn {
       bottom: 145px;
@@ -620,14 +843,41 @@ $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN 
     </div>
 
     <!-- Inline Instrument Selector (Hidden by default) -->
-    <div class="inline-instrument-selector" id="inlineInstrumentSelector" style="display: none; margin-bottom: 2rem; background: #ffffff; padding: 1.5rem; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
-      <h3 style="margin-top: 0; margin-bottom: 1rem; color: #2c3e50; font-size: 1.1rem;"><i class="fas fa-list"></i> Select Instruments to Add</h3>
-      <div class="modal-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem;">
+    <div class="inline-instrument-selector" id="inlineInstrumentSelector" style="display: none;">
+      <div class="inline-selector-header">
+        <h3><i class="fas fa-list"></i> Select Instruments to Add</h3>
+        <span class="inline-selector-hint">Click instruments to select, adjust quantities, then add below</span>
+      </div>
+      <div class="modal-grid">
         <?php foreach ($types as $t): ?>
-          <div class="modal-card inline-card" data-slug="<?= htmlspecialchars($t['slug']) ?>" data-label="<?= htmlspecialchars($t['label']) ?>" style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 1rem; border-radius: 6px; cursor: pointer; transition: all 0.2s; text-align: center; font-weight: 500; color: #334155;">
-            <?= htmlspecialchars($t['label']) ?>
+          <div class="instrument-select-item" data-slug="<?= htmlspecialchars($t['slug']) ?>" data-label="<?= htmlspecialchars($t['label']) ?>">
+            <button type="button" class="modal-card inline-card" data-slug="<?= htmlspecialchars($t['slug']) ?>" data-label="<?= htmlspecialchars($t['label']) ?>" aria-pressed="false">
+              <span class="instrument-card-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+              <span class="instrument-card-label"><?= htmlspecialchars($t['label']) ?></span>
+            </button>
+            <div class="instrument-qty-control" aria-hidden="true">
+              <span class="instrument-qty-label">Quantity</span>
+              <div class="instrument-qty-stepper">
+                <button type="button" class="qty-btn qty-dec" aria-label="Decrease quantity for <?= htmlspecialchars($t['label']) ?>" disabled>
+                  <i class="fas fa-minus"></i>
+                </button>
+                <input type="number" class="qty-input" value="1" min="1" max="50" inputmode="numeric" aria-label="Quantity for <?= htmlspecialchars($t['label']) ?>">
+                <button type="button" class="qty-btn qty-inc" aria-label="Increase quantity for <?= htmlspecialchars($t['label']) ?>">
+                  <i class="fas fa-plus"></i>
+                </button>
+              </div>
+            </div>
           </div>
         <?php endforeach; ?>
+      </div>
+      <div class="inline-selector-footer">
+        <div class="inline-selector-summary-wrap">
+          <span class="inline-selector-summary" id="selectedInstrumentsSummary">No instruments selected</span>
+          <button type="button" class="btn-clear-selection" id="btnClearInstrumentSelection">Clear selection</button>
+        </div>
+        <button type="button" class="btn-add-selected" id="btnAddSelectedInstruments" disabled>
+          <i class="fas fa-plus-circle"></i> Add Selected Instruments
+        </button>
       </div>
     </div>
 
@@ -779,65 +1029,227 @@ if (btnToggleInstrumentList && inlineInstrumentSelector) {
   });
 }
 
-// â”€â”€ 4. Dynamically Add Instrument Iframes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── 4. Multi-Select & Dynamically Add Instrument Iframes ──────────────
 const container = document.getElementById('activeInstrumentsContainer');
+const MAX_INSTRUMENT_QTY = 50;
+const selectedInstrumentsMap = new Map();
+const selectedSummaryEl = document.getElementById('selectedInstrumentsSummary');
+const btnClearSelectionEl = document.getElementById('btnClearInstrumentSelection');
+const btnAddSelectedEl = document.getElementById('btnAddSelectedInstruments');
 
-document.querySelectorAll('.modal-card').forEach(card => {
-  card.addEventListener('click', function() {
-    const slug = this.getAttribute('data-slug');
-    const label = this.getAttribute('data-label');
-    
-    activeIframeId++;
-    const uniqueId = `iframe_inst_${activeIframeId}`;
-    
-    // Create Wrapper Card
-    const wrapper = document.createElement('div');
-    wrapper.className = 'instrument-wrapper-card';
-    wrapper.id = `card_${uniqueId}`;
-    
-    wrapper.innerHTML = `
-      <div class="instrument-card-header">
-        <h3><i class="fas fa-microscope" style="color:var(--primary);"></i> ${label} Certificate</h3>
-        <div class="instrument-actions-group">
-          <div class="more-actions-dropdown">
-            <button class="instrument-action-btn btn-more" type="button" onclick="toggleMoreActionsDropdown('${uniqueId}')">
-              <i class="fas fa-cog"></i> Actions
-            </button>
-            <div class="dropdown-menu" id="dropdown_${uniqueId}">
-              <button class="dropdown-item" type="button" onclick="triggerIframeAction('${uniqueId}', 'share')">
-                <i class="fas fa-paper-plane"></i> Share PDF
-              </button>
-              <button class="dropdown-item" type="button" onclick="triggerIframeAction('${uniqueId}', 'sticker')">
-                <i class="fas fa-tag"></i> Generate Sticker
-              </button>
-              <button class="dropdown-item btn-dl-sticker" type="button" id="dl_sticker_btn_${uniqueId}" onclick="triggerIframeAction('${uniqueId}', 'downloadSticker')" style="display: none;">
-                <i class="fas fa-download"></i> Download Sticker
-              </button>
-            </div>
-          </div>
-          <button class="remove-instrument-btn" type="button" onclick="removeInstrument('${uniqueId}')">
-            <i class="fas fa-trash"></i> Remove
+function clampInstrumentQty(val) {
+  const parsed = parseInt(val, 10);
+  if (isNaN(parsed) || parsed < 1) return 1;
+  return Math.min(MAX_INSTRUMENT_QTY, parsed);
+}
+
+function addInstrumentFormCard(slug, label) {
+  activeIframeId++;
+  const uniqueId = `iframe_inst_${activeIframeId}`;
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'instrument-wrapper-card';
+  wrapper.id = `card_${uniqueId}`;
+
+  wrapper.innerHTML = `
+    <div class="instrument-card-header">
+      <h3><i class="fas fa-microscope" style="color:var(--primary);"></i> <span class="instrument-header-title"></span></h3>
+      <div class="instrument-actions-group">
+        <div class="more-actions-dropdown">
+          <button class="instrument-action-btn btn-more" type="button" onclick="toggleMoreActionsDropdown('${uniqueId}')">
+            <i class="fas fa-cog"></i> Actions
           </button>
+          <div class="dropdown-menu" id="dropdown_${uniqueId}">
+            <button class="dropdown-item" type="button" onclick="triggerIframeAction('${uniqueId}', 'share')">
+              <i class="fas fa-paper-plane"></i> Share PDF
+            </button>
+            <button class="dropdown-item" type="button" onclick="triggerIframeAction('${uniqueId}', 'sticker')">
+              <i class="fas fa-tag"></i> Generate Sticker
+            </button>
+            <button class="dropdown-item btn-dl-sticker" type="button" id="dl_sticker_btn_${uniqueId}" onclick="triggerIframeAction('${uniqueId}', 'downloadSticker')" style="display: none;">
+              <i class="fas fa-download"></i> Download Sticker
+            </button>
+          </div>
         </div>
+        <button class="remove-instrument-btn" type="button" onclick="removeInstrument('${uniqueId}')">
+          <i class="fas fa-trash"></i> Remove
+        </button>
       </div>
-      <iframe 
-        src="certificates/${slug}.php?embed=true&v=1.3" 
-        id="${uniqueId}" 
-        class="instrument-iframe" 
-        loading="lazy"
-        onload="initEmbeddedIframe('${uniqueId}')"
-      ></iframe>
-    `;
-    
-    container.appendChild(wrapper);
+    </div>
+    <iframe 
+      src="certificates/${encodeURIComponent(slug)}.php?embed=true&v=1.3" 
+      id="${uniqueId}" 
+      class="instrument-iframe" 
+      onload="initEmbeddedIframe('${uniqueId}')"
+    ></iframe>
+  `;
+
+  const titleEl = wrapper.querySelector('.instrument-header-title');
+  if (titleEl) {
+    titleEl.textContent = `${label} Certificate`;
+  }
+
+  container.appendChild(wrapper);
+  return wrapper;
+}
+
+function syncInstrumentSelectItemUI(item, isSelected, qty, preserveInputValue) {
+  item.classList.toggle('is-selected', isSelected);
+
+  const cardBtn = item.querySelector('.modal-card');
+  const qtyControl = item.querySelector('.instrument-qty-control');
+  const qtyInput = item.querySelector('.qty-input');
+  const decBtn = item.querySelector('.qty-dec');
+  const incBtn = item.querySelector('.qty-inc');
+
+  if (cardBtn) cardBtn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+  if (qtyControl) qtyControl.setAttribute('aria-hidden', isSelected ? 'false' : 'true');
+  if (qtyInput && !preserveInputValue) qtyInput.value = String(qty);
+  if (decBtn) decBtn.disabled = !isSelected || qty <= 1;
+  if (incBtn) incBtn.disabled = !isSelected || qty >= MAX_INSTRUMENT_QTY;
+}
+
+function updateSelectedInstrumentsSummary() {
+  const instrumentCount = selectedInstrumentsMap.size;
+  let totalForms = 0;
+  selectedInstrumentsMap.forEach(entry => {
+    totalForms += entry.qty;
+  });
+
+  if (selectedSummaryEl) {
+    if (instrumentCount === 0) {
+      selectedSummaryEl.textContent = 'No instruments selected';
+    } else {
+      const instWord = instrumentCount === 1 ? 'instrument' : 'instruments';
+      const formWord = totalForms === 1 ? 'form' : 'forms';
+      selectedSummaryEl.textContent = `${instrumentCount} ${instWord} selected (${totalForms} ${formWord})`;
+    }
+  }
+
+  if (btnClearSelectionEl) {
+    btnClearSelectionEl.classList.toggle('visible', instrumentCount > 0);
+  }
+
+  if (btnAddSelectedEl) {
+    btnAddSelectedEl.disabled = totalForms === 0;
+    btnAddSelectedEl.innerHTML = totalForms > 0
+      ? `<i class="fas fa-plus-circle"></i> Add Selected Instruments (${totalForms})`
+      : `<i class="fas fa-plus-circle"></i> Add Selected Instruments`;
+  }
+}
+
+function clearInstrumentSelections() {
+  selectedInstrumentsMap.clear();
+  document.querySelectorAll('.instrument-select-item').forEach(item => {
+    syncInstrumentSelectItemUI(item, false, 1, false);
+  });
+  updateSelectedInstrumentsSummary();
+}
+
+document.querySelectorAll('.instrument-select-item').forEach(item => {
+  const slug = item.getAttribute('data-slug');
+  const label = item.getAttribute('data-label');
+  const cardBtn = item.querySelector('.modal-card');
+  const decBtn = item.querySelector('.qty-dec');
+  const incBtn = item.querySelector('.qty-inc');
+  const qtyInput = item.querySelector('.qty-input');
+
+  if (cardBtn) {
+    cardBtn.addEventListener('click', function() {
+      if (selectedInstrumentsMap.has(slug)) {
+        selectedInstrumentsMap.delete(slug);
+        syncInstrumentSelectItemUI(item, false, 1, false);
+      } else {
+        selectedInstrumentsMap.set(slug, { slug, label, qty: 1 });
+        syncInstrumentSelectItemUI(item, true, 1, false);
+      }
+      updateSelectedInstrumentsSummary();
+    });
+  }
+
+  if (decBtn) {
+    decBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const entry = selectedInstrumentsMap.get(slug);
+      if (!entry) return;
+      entry.qty = clampInstrumentQty(entry.qty - 1);
+      syncInstrumentSelectItemUI(item, true, entry.qty, false);
+      updateSelectedInstrumentsSummary();
+    });
+  }
+
+  if (incBtn) {
+    incBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const entry = selectedInstrumentsMap.get(slug);
+      if (!entry) return;
+      entry.qty = clampInstrumentQty(entry.qty + 1);
+      syncInstrumentSelectItemUI(item, true, entry.qty, false);
+      updateSelectedInstrumentsSummary();
+    });
+  }
+
+  if (qtyInput) {
+    qtyInput.addEventListener('click', e => e.stopPropagation());
+
+    qtyInput.addEventListener('input', function() {
+      const entry = selectedInstrumentsMap.get(slug);
+      if (!entry) return;
+      const raw = this.value.trim();
+      if (raw === '') {
+        entry.qty = 1;
+        syncInstrumentSelectItemUI(item, true, 1, true);
+        updateSelectedInstrumentsSummary();
+        return;
+      }
+      const nextQty = clampInstrumentQty(raw);
+      entry.qty = nextQty;
+      const exceededMax = parseInt(raw, 10) > MAX_INSTRUMENT_QTY;
+      syncInstrumentSelectItemUI(item, true, nextQty, !exceededMax);
+      updateSelectedInstrumentsSummary();
+    });
+
+    const finalizeQty = function() {
+      const entry = selectedInstrumentsMap.get(slug);
+      if (!entry) return;
+      entry.qty = clampInstrumentQty(this.value);
+      syncInstrumentSelectItemUI(item, true, entry.qty, false);
+      updateSelectedInstrumentsSummary();
+    };
+    qtyInput.addEventListener('change', finalizeQty);
+    qtyInput.addEventListener('blur', finalizeQty);
+  }
+});
+
+if (btnClearSelectionEl) {
+  btnClearSelectionEl.addEventListener('click', clearInstrumentSelections);
+}
+
+if (btnAddSelectedEl) {
+  btnAddSelectedEl.addEventListener('click', function() {
+    if (selectedInstrumentsMap.size === 0) return;
+
+    let firstAddedCard = null;
+    selectedInstrumentsMap.forEach(({ slug, label, qty }) => {
+      const count = clampInstrumentQty(qty);
+      for (let i = 0; i < count; i++) {
+        const addedCard = addInstrumentFormCard(slug, label);
+        if (!firstAddedCard) firstAddedCard = addedCard;
+      }
+    });
+
     updateGlobalActionsState();
-    
-    // Hide list after selecting
+    clearInstrumentSelections();
+
     if (inlineInstrumentSelector) {
       inlineInstrumentSelector.style.display = 'none';
     }
+
+    if (firstAddedCard) {
+      firstAddedCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   });
-});
+}
 
 function removeInstrument(uniqueId) {
   const card = document.getElementById(`card_${uniqueId}`);
@@ -1679,8 +2091,10 @@ document.addEventListener('DOMContentLoaded', () => {
       const selector = document.getElementById('inlineInstrumentSelector');
       if (selector) {
         selector.style.display = 'block';
+        selector.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }
 
