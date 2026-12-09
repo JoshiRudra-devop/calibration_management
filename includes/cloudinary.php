@@ -32,6 +32,22 @@ function cloudinaryUpload(string $filePathOrData, string $publicId, bool $isRawD
     $sigString = implode('&', $sigParts) . CLOUDINARY_API_SECRET;
     $signature = sha1($sigString);
 
+    $fields = array_merge($params, [
+        'api_key'   => CLOUDINARY_API_KEY,
+        'signature' => $signature,
+    ]);
+
+    if ($isRawData) {
+        $fileContent = $filePathOrData;
+        $filename    = $publicId . '.pdf';
+    } else {
+        $fileContent = file_get_contents($filePathOrData);
+        if ($fileContent === false) {
+            throw new RuntimeException('Could not read PDF file for upload.');
+        }
+        $filename    = basename($filePathOrData);
+    }
+
     $url = 'https://api.cloudinary.com/v1_1/' . CLOUDINARY_CLOUD_NAME . '/auto/upload';
 
     if (function_exists('curl_init')) {
@@ -89,28 +105,35 @@ function cloudinaryCurl(string $url, array $fields, string $fileContent, string 
         throw new RuntimeException('cURL not available');
     }
 
-    $tmpFile = tempnam(sys_get_temp_dir(), 'cld_') . '.pdf';
+    $tmpBase = tempnam(sys_get_temp_dir(), 'cld_');
+    $tmpFile = $tmpBase . '.pdf';
     file_put_contents($tmpFile, $fileContent);
 
-    $postFields = $fields;
-    $postFields['file'] = new CURLFile($tmpFile, 'application/pdf', $filename);
-
     $ch = curl_init($url);
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $postFields,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT        => 35,
-        CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
-        CURLOPT_SSL_VERIFYPEER => false,
-        CURLOPT_SSL_VERIFYHOST => false,
-    ]);
-    $response = curl_exec($ch);
-    curl_close($ch);
-    @unlink($tmpFile);
+    try {
+        $postFields = $fields;
+        $postFields['file'] = new CURLFile($tmpFile, 'application/pdf', $filename);
 
-    return $response;
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $postFields,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT        => 35,
+            CURLOPT_IPRESOLVE      => CURL_IPRESOLVE_V4,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false,
+        ]);
+        $response = curl_exec($ch);
+        if ($response === false) {
+            throw new RuntimeException('Cloudinary cURL upload failed: ' . curl_error($ch));
+        }
+        return $response;
+    } finally {
+        curl_close($ch);
+        @unlink($tmpFile);
+        @unlink($tmpBase);
+    }
 }
 
 /**

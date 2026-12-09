@@ -214,7 +214,7 @@ if (!empty($_FILES['pdf_file']['tmp_name'])) {
         $result      = cloudinaryUpload($tmpPath, $certNumber, false, $cloudinaryFolder);
         $pdfUrl      = $result['url'];
         $pdfPublicId = $result['public_id'];
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         error_log('Cloudinary upload error: ' . $e->getMessage());
     }
 } elseif (!empty($data['pdf_base64'])) {
@@ -235,7 +235,7 @@ if (!empty($_FILES['pdf_file']['tmp_name'])) {
         $result      = cloudinaryUpload($raw, $certNumber, true, $cloudinaryFolder);
         $pdfUrl      = $result['url'];
         $pdfPublicId = $result['public_id'];
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         error_log('Cloudinary upload error: ' . $e->getMessage());
     }
 }
@@ -375,6 +375,12 @@ try {
     $driverCode = (int) ($e->errorInfo[1] ?? 0);
     if ($sqlState === '23000' || $driverCode === 1062) {
         jsonResponse(false, 'Certificate number already exists: ' . $certNumber, [], 409);
+    }
+    error_log('Certificate save error: ' . $e->getMessage());
+    jsonResponse(false, 'Failed to save certificate: ' . $e->getMessage(), [], 500);
+} catch (Throwable $e) {
+    if ($db->inTransaction()) {
+        $db->rollBack();
     }
     error_log('Certificate save error: ' . $e->getMessage());
     jsonResponse(false, 'Failed to save certificate: ' . $e->getMessage(), [], 500);
