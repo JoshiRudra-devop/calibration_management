@@ -534,14 +534,18 @@ async function preview() {
       addQRCodeToPDF(doc, details.certificateNumber);
     }
 
-    // Display in popup modal if available
-    const pdfUrl = doc.output('bloburi');
-    
-    if (window.parent && typeof window.parent.showGlobalPreviewModal === 'function') {
-      window.parent.showGlobalPreviewModal(pdfUrl);
-    } else if (typeof window.showGlobalPreviewModal === 'function') {
-      window.showGlobalPreviewModal(pdfUrl);
+    // Display in popup modal if available, creating the blob URL in the modal's window so it can be displayed and revoked cleanly
+    const targetWin = (window.parent && typeof window.parent.showGlobalPreviewModal === 'function')
+      ? window.parent
+      : (typeof window.showGlobalPreviewModal === 'function' ? window : null);
+
+    if (targetWin) {
+      const pdfBytes = new targetWin.Uint8Array(doc.output('arraybuffer'));
+      const pdfBlob = new targetWin.Blob([pdfBytes], { type: 'application/pdf' });
+      const pdfUrl = targetWin.URL.createObjectURL(pdfBlob);
+      targetWin.showGlobalPreviewModal(pdfUrl);
     } else {
+      const pdfUrl = doc.output('bloburi');
       window.open(pdfUrl, '_blank');
     }
     

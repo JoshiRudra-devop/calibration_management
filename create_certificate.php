@@ -1406,7 +1406,18 @@ async function generateUnifiedPDF(includeLetterhead = true) {
           addQR(doc, details.certificateNumber);
         }
 
-        const pdfBytes = doc.output('arraybuffer');
+        // Always copy bytes into a fresh parent-realm Uint8Array/ArrayBuffer so pdf-lib never rejects cross-realm iframe buffers
+        const rawPdfOutput = doc.output('arraybuffer');
+        let pdfBytes;
+        if (rawPdfOutput && typeof rawPdfOutput.byteLength === 'number') {
+          pdfBytes = new Uint8Array(rawPdfOutput).slice();
+        } else {
+          const fallbackBlob = doc.output('blob');
+          pdfBytes = new Uint8Array(await fallbackBlob.arrayBuffer()).slice();
+        }
+        if (!pdfBytes || pdfBytes.byteLength === 0) {
+          throw new Error('Generated PDF was empty.');
+        }
         const subDoc = await pdfLibObj.PDFDocument.load(pdfBytes);
         const copiedPages = await mergedPdf.copyPages(subDoc, subDoc.getPageIndices());
         copiedPages.forEach(p => mergedPdf.addPage(p));
@@ -1416,8 +1427,11 @@ async function generateUnifiedPDF(includeLetterhead = true) {
       }
     }
 
+    if (buildErrors.length > 0) {
+      throw new Error(buildErrors.join(' | '));
+    }
     if (mergedPdf.getPageCount() === 0) {
-      throw new Error(buildErrors[0] || 'Could not render any certificate pages.');
+      throw new Error('Could not render any certificate pages.');
     }
 
     const mergedBytes = await mergedPdf.save();
