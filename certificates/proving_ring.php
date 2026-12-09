@@ -272,8 +272,8 @@ $instrumentId = $instrument['id'] ?? null;
       doc.text(`DATE : ${details.calibrationDate || ''}`, 148, Yalign);
 
       const labelX = 14;
-      const colonX = 68;
-      const valX = 72;
+      const colonX = 82;
+      const valX = 86;
       const maxValWidth = 196 - valX;
 
       function drawRow(label, value, gap = 7.5) {

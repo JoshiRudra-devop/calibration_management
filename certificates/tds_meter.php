@@ -188,34 +188,37 @@ $instrumentId = $instrument['id'] ?? null;
       doc.setFontSize(23);
       doc.text('CALIBRATION CERTIFICATE', doc.internal.pageSize.getWidth() / 2, Yalign, { align: 'center' });
 
-      doc.setFontSize(11.5);
-      doc.text(`DATE:-${details.calibrationDate || ''}`, 155, Yalign += 10);
-      doc.text(`REF NO                        :-     ${details.certificateNumber || ''}`, 14, Yalign);
+      doc.setFontSize(11);
+      const labelX = 14;
+      const colonX = 58;
+      const valX = 64;
+      const maxValWidth = 196 - valX;
 
-      const partyPrefix = 'NAME OF PARTY            :-     ';
-      const partyPrefixWidth = doc.getTextWidth(partyPrefix);
-      const partyLines = doc.splitTextToSize(details.partyName || '', 180 - partyPrefixWidth);
-      Yalign += 9;
-      doc.text(partyPrefix + (partyLines[0] || ''), 14, Yalign);
-      for (let i = 1; i < partyLines.length; i++) {
-        Yalign += 4.5;
-        doc.text(partyLines[i], 14 + partyPrefixWidth, Yalign);
+      Yalign += 10;
+      doc.text('REF NO', labelX, Yalign);
+      doc.text(':-', colonX, Yalign);
+      doc.text(String(details.certificateNumber || ''), valX, Yalign);
+      doc.text(`DATE :- ${details.calibrationDate || ''}`, 150, Yalign);
+
+      function drawTdsRow(label, value, gap = 8.5) {
+        Yalign += gap;
+        doc.text(label, labelX, Yalign);
+        doc.text(':-', colonX, Yalign);
+        const lines = doc.splitTextToSize(String(value || ''), maxValWidth);
+        doc.text(lines[0] || '', valX, Yalign);
+        for (let i = 1; i < lines.length; i++) {
+          Yalign += 4.5;
+          doc.text(lines[i], valX, Yalign);
+        }
       }
 
-      doc.text('EQUIPMENT NAME         :-     TDS METER', 14, Yalign += 9);
-      doc.text('AS PER IS                      :-     IS 3025 (Part 16)', 14, Yalign += 9);
-      doc.text(`MAKE  &  RANGE          :-     ${details.make || 'HANNA'}  &  "${details.range || '0 ~ 2000 ppm'}"`, 14, Yalign += 9);
-      doc.text(`SERIAL NO                    :-     ${details.serialNo || ''}`, 14, Yalign += 9);
-      doc.text(`NEXT DUE DATE           :-     ${details.nextCalibrationDate || ''}`, 14, Yalign += 9);
-
-      const siteLocPrefix = 'SITE LOCATION              :-     ';
-      const prefixWidth = doc.getTextWidth(siteLocPrefix);
-      const maxWidth = 180 - prefixWidth;
-      const siteLocLines = doc.splitTextToSize(details.siteLocation || '', maxWidth);
-      doc.text(siteLocPrefix + (siteLocLines[0] || ''), 14, Yalign += 9);
-      for (let i = 1; i < siteLocLines.length; i++) {
-        doc.text(siteLocLines[i], 14 + prefixWidth, Yalign += 4.5);
-      }
+      drawTdsRow('NAME OF PARTY', details.partyName || '', 9);
+      drawTdsRow('EQUIPMENT NAME', 'TDS METER', 8.5);
+      drawTdsRow('AS PER IS', 'IS 3025 (Part 16)', 8.5);
+      drawTdsRow('MAKE & RANGE', `${details.make || 'HANNA'}  &  "${details.range || '0 ~ 2000 ppm'}"`, 8.5);
+      drawTdsRow('SERIAL NO', details.serialNo || '', 8.5);
+      drawTdsRow('NEXT DUE DATE', details.nextCalibrationDate || '', 8.5);
+      drawTdsRow('SITE LOCATION', details.siteLocation || '', 8.5);
       Yalign += 7;
 
       function buildTdsRow(sr, stdVal, obsVal) {

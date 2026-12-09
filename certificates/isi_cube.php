@@ -276,8 +276,8 @@ $instrumentId = $instrument['id'] ?? null;
       for (let line of rem2) { doc.text(line, 14, rY); rY += 4.5; }
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10.5);
-      doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 224);
-      doc.text("PROPRIETOR", 170, 238);
+      doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 236);
+      doc.text("PROPRIETOR", 170, 254);
       }
     };
     function addCertificateDetails(doc, details) {

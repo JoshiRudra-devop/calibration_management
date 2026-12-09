@@ -12,7 +12,7 @@ include __DIR__ . '/includes/header.php';
 // Fetch instrument types from DB for the modal selection
 $db = getDB();
 ensureInstrumentTypesSeeded($db);
-$types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN ('full_lab', 'try_instrument') ORDER BY sort_order")->fetchAll();
+$types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN ('full_lab', 'try_instrument', 'try') ORDER BY sort_order")->fetchAll();
 ?>
 
 <!-- Custom CSS for the Trial page to keep main CSS untouched -->

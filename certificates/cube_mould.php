@@ -158,15 +158,15 @@ $instrumentId = $instrument['id'] ?? null;
         doc.text(`${details.size}`, doc.internal.pageSize.getWidth() / 2, Yalign, { align: 'center' });
       }
 
-      doc.setFontSize(12);
-      Yalign += 10;
+      doc.setFontSize(11.5);
+      Yalign += 8.5;
       doc.text(`DATE:-${details.calibrationDate || ''}`, 155, Yalign);
       doc.text(`REF NO                        :-     ${details.certificateNumber || ''}`, 14, Yalign);
-      Yalign += 10;
+      Yalign += 8.5;
       doc.text(`NAME OF PARTY        :-     ${details.partyName || ''}`, 14, Yalign);
-      Yalign += 10;
+      Yalign += 8.5;
       doc.text(`EQUIPMENT NAME     :-     CUBE MOULD (${details.size || ''})`, 14, Yalign);
-      Yalign += 10;
+      Yalign += 8.5;
       doc.text(`NEXT DUE DATE        :-     ${details.nextCalibrationDate || ''}`, 14, Yalign);
 
       // --- Site Location with wrapping (only value, not prefix) ---
@@ -175,13 +175,13 @@ $instrumentId = $instrument['id'] ?? null;
       const maxWidth = 180 - prefixWidth;
       const siteLocStr = details.siteLocation || "";
       const siteLocLines = doc.splitTextToSize(siteLocStr, maxWidth);
-      Yalign += 10;
+      Yalign += 8.5;
       doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign);
       for (let i = 1; i < siteLocLines.length; i++) {
         Yalign += 4;
         doc.text(siteLocLines[i], 14 + prefixWidth , Yalign);
       }
-      Yalign += ((siteLocLines.length - 1) + 5);
+      Yalign += ((siteLocLines.length - 1) + 4);
       return Yalign;
     }
 
@@ -222,7 +222,8 @@ $instrumentId = $instrument['id'] ?? null;
           startY: tableY + 1,
           margin: { left: 14, right: 14 },
           styles: {
-            fontSize: 12,
+            fontSize: 11,
+            cellPadding: 1.4,
             lineColor: [0, 0, 0],
             textColor: [0, 0, 0],
             lineWidth: 0.2,
@@ -230,7 +231,8 @@ $instrumentId = $instrument['id'] ?? null;
             valign: 'middle'
           },
           headStyles: {
-            fontSize: 14,
+            fontSize: 12,
+            cellPadding: 1.6,
             fillColor: [255, 255, 255],
             textColor: [0, 0, 0],
             lineColor: [0, 0, 0],
@@ -244,22 +246,30 @@ $instrumentId = $instrument['id'] ?? null;
         });
 
         let tableEndY = doc.lastAutoTable ? doc.lastAutoTable.finalY : (tableY + 40);
-        let footerY = Math.max(tableEndY + 2, 198);
+        let footerY = Math.max(tableEndY + 3, 198);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10);
         doc.setTextColor(0, 0, 0);
         doc.text("CALIBRATED BY: YOGESH B JOSHI", 14, footerY);
         doc.setFontSize(9);
-        const rem1 = doc.splitTextToSize("• REMARKS: This certificate is valid for 12 months from the date of calibration.", 85);
         let rY = footerY + 6;
-        for (let line of rem1) { doc.text(line, 14, rY); rY += 4.5; }
-        const rem2 = doc.splitTextToSize("• This certificate refers to the value obtained at the time of calibration.", 85);
-        for (let line of rem2) { doc.text(line, 14, rY); rY += 4.5; }
+        const drawRemarkSafe = (text) => {
+          const xPos = rY >= 234 ? 30 : 14;
+          const wrapW = rY >= 234 ? 78 : 85;
+          const lines = doc.splitTextToSize(text, wrapW);
+          for (let line of lines) {
+            const lx = rY >= 234 ? 30 : xPos;
+            doc.text(line, lx, rY);
+            rY += 4.5;
+          }
+        };
+        drawRemarkSafe("• REMARKS: This certificate is valid for 12 months from the date of calibration.");
+        drawRemarkSafe("• This certificate refers to the value obtained at the time of calibration.");
         
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10.5);
-        doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 224);
-        doc.text("PROPRIETOR", 170, 238);
+        doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 236);
+        doc.text("PROPRIETOR", 170, 254);
       }
     };
     function addCertificateDetails(doc, details) {
