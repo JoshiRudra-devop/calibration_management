@@ -640,7 +640,8 @@ include __DIR__ . '/includes/header.php';
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': SHREEJI_CONFIG.csrfToken },
         body: JSON.stringify({ otp: code, csrf_token: SHREEJI_CONFIG.csrfToken })
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      const data = JSON.parse(rawText);
 
       if (data.success) {
         setStatus('success', 'Verification successful! Redirecting to your dashboard…');
@@ -700,7 +701,8 @@ include __DIR__ . '/includes/header.php';
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': SHREEJI_CONFIG.csrfToken },
         body: JSON.stringify({ csrf_token: SHREEJI_CONFIG.csrfToken })
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      const data = JSON.parse(rawText);
       Loader.hide();
       isResending = false;
 
@@ -745,7 +747,8 @@ include __DIR__ . '/includes/header.php';
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': SHREEJI_CONFIG.csrfToken },
         body: JSON.stringify({ csrf_token: SHREEJI_CONFIG.csrfToken })
       });
-      const data = await res.json();
+      const rawText = await res.text();
+      const data = JSON.parse(rawText);
       window.location.href = (data && data.redirect) ? data.redirect : (SHREEJI_CONFIG.appUrl + '/login.php');
     } catch (err) {
       window.location.href = SHREEJI_CONFIG.appUrl + '/login.php';

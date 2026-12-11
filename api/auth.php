@@ -199,7 +199,7 @@ if ($action === 'resend_otp') {
         $code   = $res['code'] ?? 'RESEND_FAILED';
         $status = match ($code) {
             'COOLDOWN_ACTIVE', 'ACCOUNT_RATE_LIMIT', 'IP_RATE_LIMIT' => 429,
-            'DELIVERY_FAILED' => 502,
+            'DELIVERY_FAILED' => 422,
             'CONFIG_ERROR', 'MAILER_NOT_CONFIGURED' => 500,
             default => 400,
         };
@@ -353,7 +353,7 @@ if ($action === 'request_login_otp') {
         $code = $otpResult['code'] ?? 'OTP_ISSUE_FAILED';
         $httpStatus = match ($code) {
             'COOLDOWN_ACTIVE', 'ACCOUNT_RATE_LIMIT', 'IP_RATE_LIMIT' => 429,
-            'DELIVERY_FAILED' => 502,
+            'DELIVERY_FAILED' => 422,
             'CONFIG_ERROR', 'MAILER_NOT_CONFIGURED' => 500,
             default => 400,
         };

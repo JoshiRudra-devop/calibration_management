@@ -324,11 +324,14 @@ class OtpService
                 'otp_challenges',
                 $newRowId,
                 [
-                    'provider'  => $this->mailer->getProviderName(),
-                    'http_code' => $sendResult['http_code'] ?? null,
-                    'masked'    => self::maskEmail($email),
+                    'provider'         => $this->mailer->getProviderName(),
+                    'http_code'        => $sendResult['http_code'] ?? null,
+                    'provider_code'    => $sendResult['provider_code'] ?? null,
+                    'provider_message' => $sendResult['provider_message'] ?? null,
+                    'curl_errno'       => $sendResult['curl_errno'] ?? null,
+                    'masked'           => self::maskEmail($email),
                 ],
-                "OTP email delivery failed for User #{$userId} via " . $this->mailer->getProviderName(),
+                "OTP email delivery failed for User #{$userId} via " . $this->mailer->getProviderName() . (!empty($sendResult['http_code']) ? " (HTTP {$sendResult['http_code']})" : (!empty($sendResult['provider_code']) ? " ({$sendResult['provider_code']})" : '')),
                 $this->db
             );
 

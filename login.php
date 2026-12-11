@@ -249,7 +249,13 @@ include __DIR__ . '/includes/header.php';
         body: JSON.stringify(payload)
       });
 
-      const data = await response.json();
+      const rawText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (parseErr) {
+        throw new Error('Server returned an unexpected response (HTTP ' + response.status + ').');
+      }
 
       if (data.success && data.otp_required) {
         const msg = 'Verification code sent to ' + (data.masked_email || 'your registered email') + '!';

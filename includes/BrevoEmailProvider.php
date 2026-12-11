@@ -126,10 +126,13 @@ class BrevoEmailProvider implements EmailProviderInterface
         if ($curlErrNo !== 0 || $responseBody === false) {
             error_log("BrevoEmailProvider cURL error ({$curlErrNo}): {$curlError}");
             return [
-                'success'    => false,
-                'message_id' => null,
-                'error'      => 'Unable to reach email service. Please try again.',
-                'http_code'  => null,
+                'success'          => false,
+                'message_id'       => null,
+                'error'            => 'Unable to reach email service. Please try again.',
+                'http_code'        => null,
+                'curl_errno'       => $curlErrNo,
+                'provider_code'    => 'curl_' . $curlErrNo,
+                'provider_message' => substr(trim((string)$curlError), 0, 200),
             ];
         }
 
@@ -144,13 +147,18 @@ class BrevoEmailProvider implements EmailProviderInterface
         }
 
         $providerCode = is_array($decoded) ? (string)($decoded['code'] ?? '') : '';
+        $providerMsg  = is_array($decoded) ? (string)($decoded['message'] ?? '') : '';
+        $providerMsg  = preg_replace('/\s+/', ' ', strip_tags($providerMsg));
+        $providerMsg  = substr(trim((string)$providerMsg), 0, 200);
         error_log("BrevoEmailProvider HTTP {$httpCode}" . ($providerCode !== '' ? " ({$providerCode})" : ''));
 
         return [
-            'success'    => false,
-            'message_id' => null,
-            'error'      => 'Email delivery failed. Please try again or contact support.',
-            'http_code'  => $httpCode,
+            'success'          => false,
+            'message_id'       => null,
+            'error'            => 'Email delivery failed. Please try again or contact support.',
+            'http_code'        => $httpCode,
+            'provider_code'    => $providerCode,
+            'provider_message' => $providerMsg,
         ];
     }
 }
