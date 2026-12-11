@@ -24,3 +24,8 @@ jobs:
           # InfinityFree usually requires uploading to the htdocs/ directory. 
           # Ensure you include the trailing slash!
           server-dir: htdocs/
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.env
+            **/.DS_Store
