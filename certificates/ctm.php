@@ -72,7 +72,7 @@ $instrumentId = $instrument['id'] ?? null;
       </div>
       <div class="form-group">
         <label for="make">Make:</label>
-        <input type="text" id="make" required>
+        <input type="text" id="make" value="SHREEJI" required>
       </div>  
       <div class="form-group">
         <label for="serialNo">Serial No:</label>

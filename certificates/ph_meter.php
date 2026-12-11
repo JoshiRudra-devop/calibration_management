@@ -47,7 +47,7 @@ $instrumentId = $instrument['id'] ?? null;
       </div>
       <div class="title_input_pair">
         <label for="make">Make:</label>
-          <input type="text" id="make" value="HANNA" required readonly>
+          <input type="text" id="make" value="HANNA" required>
       </div>
       <div class="title_input_pair">
         <label for="siteLocation">Site Location:</label>

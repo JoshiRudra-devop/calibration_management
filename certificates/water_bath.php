@@ -59,7 +59,7 @@ $instrumentId = $instrument['id'] ?? null;
       </div>
       <div class="title_input_pair">
         <label for="make">Make:</label>
-        <input type="text" id="make" required>
+        <input type="text" id="make" value="SHREEJI" required>
       </div>
       <?php include __DIR__ . '/../includes/certificate_loader.php'; ?>
       

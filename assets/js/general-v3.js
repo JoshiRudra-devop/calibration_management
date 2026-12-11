@@ -413,11 +413,97 @@ function calculateNextDate() {
   }
 }
 
+// ── Default Make Mapping & Global Uppercase Input Enforcement ──
+const DEFAULT_MAKE_BY_SLUG = {
+  weight_balance: 'REPTECH',
+  ph_meter: 'HANNA',
+  tds_meter: 'HANNA',
+  digital_thermo: 'GLOBAL',
+  hydrometer: 'GLOBAL',
+  vernier_caliper: 'ACCU PLUS',
+};
+
+function resolveInstrumentSlugForDefaults() {
+  let slug = window.INSTRUMENT_SLUG || '';
+  if (!slug) {
+    try {
+      const pathParts = window.location.pathname.split('/');
+      const filename = pathParts[pathParts.length - 1] || '';
+      slug = filename.replace('.php', '');
+      if (slug === 'cloud_cube') slug = 'cube_mould';
+    } catch (e) {}
+  }
+  return slug;
+}
+
+function getDefaultMakeForSlug(slug) {
+  return DEFAULT_MAKE_BY_SLUG[slug] || 'SHREEJI';
+}
+
+function isUppercaseTargetElement(el) {
+  if (!el || el.disabled) return false;
+  if (!el.closest || !el.closest('#calibrationForm')) return false;
+  if (el.classList && el.classList.contains('no-uppercase')) return false;
+  const tag = (el.tagName || '').toUpperCase();
+  if (tag === 'TEXTAREA') return true;
+  if (tag !== 'INPUT') return false;
+  const type = String(el.type || 'text').toLowerCase();
+  return type === 'text' || type === 'search' || type === 'tel' || type === 'url';
+}
+
+function enforceElementUppercase(el) {
+  if (!isUppercaseTargetElement(el) || typeof el.value !== 'string') return;
+  const upper = el.value.toUpperCase();
+  if (el.value !== upper) {
+    const isFocused = document.activeElement === el;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    el.value = upper;
+    if (isFocused && typeof start === 'number' && typeof end === 'number') {
+      try { el.setSelectionRange(start, end); } catch (e) {}
+    }
+  }
+}
+
+(function installUppercaseStyleAndHandlers() {
+  if (typeof document === 'undefined') return;
+  if (!document.getElementById('shreeji-uppercase-style')) {
+    const style = document.createElement('style');
+    style.id = 'shreeji-uppercase-style';
+    style.textContent = `
+      #calibrationForm input[type="text"],
+      #calibrationForm input:not([type]),
+      #calibrationForm input[type="search"],
+      #calibrationForm input[type="tel"],
+      #calibrationForm input[type="url"],
+      #calibrationForm textarea {
+        text-transform: uppercase;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  document.addEventListener('input', (e) => enforceElementUppercase(e.target), true);
+  document.addEventListener('change', (e) => enforceElementUppercase(e.target), true);
+})();
+
 document.addEventListener('DOMContentLoaded', () => {
   const calibDateInput = document.getElementById('calibrationDate');
   const urlParams = new URLSearchParams(window.location.search);
   const isNew = !urlParams.get('id');
-  
+
+  // Ensure Make field is editable and prefilled with its instrument default on new forms
+  const makeInput = document.getElementById('make');
+  if (makeInput) {
+    makeInput.readOnly = false;
+    makeInput.removeAttribute('readonly');
+    if (isNew && (!makeInput.value || !makeInput.value.trim())) {
+      makeInput.value = getDefaultMakeForSlug(resolveInstrumentSlugForDefaults());
+    }
+  }
+
+  // Normalize any initial form text values to uppercase
+  document.querySelectorAll('#calibrationForm input, #calibrationForm textarea').forEach(enforceElementUppercase);
+
   if (calibDateInput && (!calibDateInput.value || isNew)) {
     const today = new Date();
     const year = today.getFullYear();

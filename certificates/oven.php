@@ -59,7 +59,7 @@ $instrumentId = $instrument['id'] ?? null;
       </div>
       <div class="title_input_pair">
         <label for="make">MAKE:</label>
-        <input type="text" id="make" placeholder="e.g. SHREEJI / ACCURATE" required>
+        <input type="text" id="make" value="SHREEJI" placeholder="e.g. SHREEJI / ACCURATE" required>
       </div>
 
       <!-- Temperature Readings Section -->

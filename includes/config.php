@@ -133,7 +133,7 @@ if (!headers_sent()) {
         "style-src 'self' 'unsafe-inline' fonts.googleapis.com cdnjs.cloudflare.com; " .
         "font-src 'self' fonts.gstatic.com cdnjs.cloudflare.com data:; " .
         "img-src 'self' data: blob: res.cloudinary.com *.cloudinary.com; " .
-        "connect-src 'self' api.cloudinary.com blob: data:; " .
+        "connect-src 'self' api.cloudinary.com res.cloudinary.com *.cloudinary.com blob: data:; " .
         "frame-src 'self' blob: data:; " .
         "object-src 'self' blob:; " .
         "base-uri 'self'; " .

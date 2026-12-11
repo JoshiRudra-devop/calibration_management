@@ -12,7 +12,7 @@ include __DIR__ . '/includes/header.php';
 // Fetch instrument types from DB for the modal selection
 $db = getDB();
 ensureInstrumentTypesSeeded($db);
-$types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN ('full_lab', 'try_instrument', 'try') ORDER BY sort_order")->fetchAll();
+$types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN ('full_lab', 'try_instrument', 'try') ORDER BY label ASC")->fetchAll();
 ?>
 
 <!-- Custom CSS for the Trial page to keep main CSS untouched -->
@@ -454,6 +454,68 @@ $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN 
     color: #64748b;
     font-weight: 500;
   }
+  .inline-selector-search-wrap {
+    margin-bottom: 1rem;
+  }
+  .inline-selector-search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .inline-selector-search-icon {
+    position: absolute;
+    left: 0.9rem;
+    color: #64748b;
+    font-size: 0.92rem;
+    pointer-events: none;
+  }
+  .inline-selector-search-input {
+    width: 100%;
+    padding: 0.72rem 2.4rem 0.72rem 2.45rem;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    color: #1e293b;
+    background: #f8fafc;
+    transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+  }
+  .inline-selector-search-input:focus {
+    outline: none;
+    border-color: #00796b;
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(0, 121, 107, 0.12);
+  }
+  .inline-selector-search-clear {
+    position: absolute;
+    right: 0.65rem;
+    background: #e2e8f0;
+    color: #475569;
+    border: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    transition: background 0.15s, color 0.15s;
+  }
+  .inline-selector-search-clear:hover {
+    background: #cbd5e1;
+    color: #0f172a;
+  }
+  .inline-selector-empty {
+    text-align: center;
+    padding: 1.25rem;
+    color: #64748b;
+    font-size: 0.92rem;
+    font-weight: 500;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+  }
   .instrument-select-item {
     display: flex;
     flex-direction: column;
@@ -850,6 +912,32 @@ $types = $db->query("SELECT slug, label FROM instrument_types WHERE slug NOT IN 
         <h3><i class="fas fa-list"></i> Select Instruments to Add</h3>
         <span class="inline-selector-hint">Click instruments to select, adjust quantities, then add below</span>
       </div>
+      <div class="inline-selector-search-wrap">
+        <div class="inline-selector-search-box">
+          <i class="fas fa-search inline-selector-search-icon" aria-hidden="true"></i>
+          <input
+            type="text"
+            id="instrumentSelectorSearch"
+            class="inline-selector-search-input"
+            placeholder="Search instruments to add..."
+            autocomplete="off"
+            aria-label="Search instruments to add"
+          >
+          <button
+            type="button"
+            id="btnClearInstrumentSearch"
+            class="inline-selector-search-clear"
+            title="Clear search"
+            aria-label="Clear search"
+            style="display: none;"
+          >
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+      </div>
+      <div id="instrumentSearchEmptyState" class="inline-selector-empty" style="display: none;">
+        No instruments match "<span id="instrumentSearchEmptyTerm"></span>".
+      </div>
       <div class="modal-grid">
         <?php foreach ($types as $t): ?>
           <div class="instrument-select-item" data-slug="<?= htmlspecialchars($t['slug']) ?>" data-label="<?= htmlspecialchars($t['label']) ?>">
@@ -1020,11 +1108,62 @@ window.resequenceCertificateNumbers = function() {
 // Toggle logic for inline instrument selector
 const btnToggleInstrumentList = document.getElementById('btnToggleInstrumentList');
 const inlineInstrumentSelector = document.getElementById('inlineInstrumentSelector');
+const instrumentSelectorSearchEl = document.getElementById('instrumentSelectorSearch');
+const btnClearInstrumentSearchEl = document.getElementById('btnClearInstrumentSearch');
+const instrumentSearchEmptyEl = document.getElementById('instrumentSearchEmptyState');
+const instrumentSearchEmptyTermEl = document.getElementById('instrumentSearchEmptyTerm');
+
+function filterInstrumentSelectorCards(queryStr) {
+  const query = String(queryStr || '').trim().toLowerCase();
+  const items = document.querySelectorAll('#inlineInstrumentSelector .instrument-select-item');
+  let visibleCount = 0;
+
+  items.forEach(item => {
+    const label = (item.getAttribute('data-label') || '').toLowerCase();
+    const slug  = (item.getAttribute('data-slug') || '').toLowerCase().replace(/_/g, ' ');
+    const matched = query === '' || label.includes(query) || slug.includes(query);
+    item.style.display = matched ? 'flex' : 'none';
+    if (matched) visibleCount++;
+  });
+
+  if (btnClearInstrumentSearchEl) {
+    btnClearInstrumentSearchEl.style.display = query !== '' ? 'inline-flex' : 'none';
+  }
+  if (instrumentSearchEmptyEl) {
+    instrumentSearchEmptyEl.style.display = (query !== '' && visibleCount === 0) ? 'block' : 'none';
+  }
+  if (instrumentSearchEmptyTermEl) {
+    instrumentSearchEmptyTermEl.textContent = String(queryStr || '').trim();
+  }
+}
+
+function resetInstrumentSelectorSearch() {
+  if (instrumentSelectorSearchEl) {
+    instrumentSelectorSearchEl.value = '';
+  }
+  filterInstrumentSelectorCards('');
+}
+
+if (instrumentSelectorSearchEl) {
+  instrumentSelectorSearchEl.addEventListener('input', function() {
+    filterInstrumentSelectorCards(this.value);
+  });
+}
+
+if (btnClearInstrumentSearchEl) {
+  btnClearInstrumentSearchEl.addEventListener('click', function() {
+    resetInstrumentSelectorSearch();
+    if (instrumentSelectorSearchEl) instrumentSelectorSearchEl.focus();
+  });
+}
 
 if (btnToggleInstrumentList && inlineInstrumentSelector) {
   btnToggleInstrumentList.addEventListener('click', () => {
     if (inlineInstrumentSelector.style.display === 'none') {
       inlineInstrumentSelector.style.display = 'block';
+      if (instrumentSelectorSearchEl) {
+        setTimeout(() => instrumentSelectorSearchEl.focus(), 40);
+      }
     } else {
       inlineInstrumentSelector.style.display = 'none';
     }
@@ -1079,7 +1218,7 @@ function addInstrumentFormCard(slug, label) {
       </div>
     </div>
     <iframe 
-      src="certificates/${encodeURIComponent(slug)}.php?embed=true&v=1.3" 
+      src="certificates/${encodeURIComponent(slug)}.php?embed=true&v=1.4" 
       id="${uniqueId}" 
       class="instrument-iframe" 
       onload="initEmbeddedIframe('${uniqueId}')"
@@ -1242,6 +1381,7 @@ if (btnAddSelectedEl) {
 
     updateGlobalActionsState();
     clearInstrumentSelections();
+    resetInstrumentSelectorSearch();
 
     if (inlineInstrumentSelector) {
       inlineInstrumentSelector.style.display = 'none';
@@ -2122,9 +2262,30 @@ if (parentNextDateInput) {
   parentNextDateInput.addEventListener('change', syncAllIframes);
 }
 
-// Event listeners to sync details on keypress
-nameInput.addEventListener('input', syncAllIframes);
-locInput.addEventListener('input', syncAllIframes);
+// Event listeners to force uppercase on Company/Site inputs and sync details on keypress
+function forceParentInputUppercase(el) {
+  if (!el || typeof el.value !== 'string') return;
+  const upper = el.value.toUpperCase();
+  if (el.value !== upper) {
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    el.value = upper;
+    if (typeof start === 'number' && typeof end === 'number') {
+      try { el.setSelectionRange(start, end); } catch (e) {}
+    }
+  }
+}
+
+if (nameInput) {
+  nameInput.style.textTransform = 'uppercase';
+  nameInput.addEventListener('input', () => { forceParentInputUppercase(nameInput); syncAllIframes(); });
+  nameInput.addEventListener('change', () => { forceParentInputUppercase(nameInput); syncAllIframes(); });
+}
+if (locInput) {
+  locInput.style.textTransform = 'uppercase';
+  locInput.addEventListener('input', () => { forceParentInputUppercase(locInput); syncAllIframes(); });
+  locInput.addEventListener('change', () => { forceParentInputUppercase(locInput); syncAllIframes(); });
+}
 
 // --- Batch actions lock logic ---
 function checkAllCertificatesSaved() {
@@ -2176,6 +2337,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (selector) {
         selector.style.display = 'block';
         selector.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (instrumentSelectorSearchEl) {
+          setTimeout(() => instrumentSelectorSearchEl.focus(), 120);
+        }
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }

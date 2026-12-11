@@ -619,25 +619,25 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
     }
   }
 
-  // Empty Form XObject used to cleanly strip legacy header/footer/stamp/sign/QR images without clipping vector text/tables
-  let emptyFormRef = null;
-  if (typeof pdfLibObj.PDFRawStream === 'function') {
-    const emptyFormDict = mergedPdf.context.obj({
-      Type: 'XObject',
-      Subtype: 'Form',
-      BBox: [0, 0, 1, 1]
-    });
-    emptyFormRef = mergedPdf.context.register(pdfLibObj.PDFRawStream.of(emptyFormDict, new Uint8Array(0)));
-  }
-
-  const stripPageImageXObjects = (page) => {
-    if (!emptyFormRef || !pdfLibObj.PDFName) return;
+  // Pre-copy XObject stripper: removes old header/footer/stamp/sign/QR images on source pdfDoc BEFORE copyPages()
+  // so dead JPEG streams are never copied into mergedPdf (cuts 25+ page PDFs from ~50 MB to < 1 MB)
+  const stripDocImageXObjects = (srcDoc, page) => {
+    if (typeof pdfLibObj.PDFRawStream !== 'function' || !pdfLibObj.PDFName) return;
+    if (!srcDoc._shreejiEmptyFormRef) {
+      const emptyFormDict = srcDoc.context.obj({
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 1, 1]
+      });
+      srcDoc._shreejiEmptyFormRef = srcDoc.context.register(pdfLibObj.PDFRawStream.of(emptyFormDict, new Uint8Array(0)));
+    }
+    const emptyRef = srcDoc._shreejiEmptyFormRef;
     const visitedForms = new Set();
     const walkXObjectDict = (xobjDict) => {
       if (!xobjDict || !xobjDict.dict) return;
       for (const [key, ref] of [...xobjDict.dict.entries()]) {
-        if (ref === emptyFormRef) continue;
-        const obj = mergedPdf.context.lookup(ref);
+        if (ref === emptyRef) continue;
+        const obj = srcDoc.context.lookup(ref);
         if (!obj || !obj.dict) continue;
         const subtype = obj.dict.get(pdfLibObj.PDFName.of('Subtype'));
         if (subtype === pdfLibObj.PDFName.of('Image')) {
@@ -646,7 +646,7 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
           const w = wObj && typeof wObj.asNumber === 'function' ? wObj.asNumber() : 0;
           const h = hObj && typeof hObj.asNumber === 'function' ? hObj.asNumber() : 0;
           if (w > 1400 && h > 1800) continue; // Keep full-page raster scans if any
-          xobjDict.set(key, emptyFormRef);
+          xobjDict.set(key, emptyRef);
         } else if (subtype === pdfLibObj.PDFName.of('Form')) {
           const refKey = ref && ref.toString ? ref.toString() : String(key);
           if (visitedForms.has(refKey)) continue;
@@ -664,7 +664,51 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
     }
   };
 
-  const detectSignatureAnchorsMm = (page, pageHeightPt, mmToPt) => {
+  const dataUrlToUint8Array = (dataUrl) => {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return null;
+    const binStr = atob(dataUrl.slice(commaIdx + 1));
+    const len = binStr.length;
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i++) out[i] = binStr.charCodeAt(i);
+    return out;
+  };
+
+  const fetchCertPdfBuffer = async (rawUrl) => {
+    const cleanUrl = String(rawUrl || '').trim().replace(/ /g, '%20');
+    if (!cleanUrl) return null;
+
+    const isPdfMagic = (buf) => {
+      if (!buf || buf.byteLength < 4) return false;
+      const h = new Uint8Array(buf.slice(0, 4));
+      return h[0] === 0x25 && h[1] === 0x50 && h[2] === 0x44 && h[3] === 0x46; // %PDF
+    };
+
+    // 1. Try direct fetch from Cloudinary CDN first to bypass hosting PHP/proxy bottlenecks on 20+ certs
+    if (/^https:\/\/[^/]*cloudinary\.com\//i.test(cleanUrl)) {
+      try {
+        const directRes = await fetch(cleanUrl, { mode: 'cors' });
+        if (directRes.ok) {
+          const buf = await directRes.arrayBuffer();
+          if (isPdfMagic(buf)) return buf;
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback to same-origin proxy
+    const proxyUrl = 'api/proxy_pdf.php?url=' + encodeURIComponent(cleanUrl);
+    const proxyRes = await fetch(proxyUrl);
+    if (!proxyRes.ok) {
+      throw new Error(`HTTP ${proxyRes.status} (${proxyRes.statusText || 'Fetch failed'})`);
+    }
+    const proxyBuf = await proxyRes.arrayBuffer();
+    if (!isPdfMagic(proxyBuf)) {
+      throw new Error('Returned response is not a valid PDF document.');
+    }
+    return proxyBuf;
+  };
+
+  const detectSignatureAnchorsMm = (docContext, page, pageHeightPt, mmToPt) => {
     let forY = null;
     let propY = null;
     try {
@@ -673,7 +717,7 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
       const refs = contents && contents.array ? contents.array : (contents ? [contents] : []);
       let combinedStream = '';
       for (const r of refs) {
-        const obj = mergedPdf.context.lookup(r);
+        const obj = docContext.lookup(r);
         if (!obj) continue;
         let bytes = null;
         if (typeof obj.getContents === 'function') {
@@ -713,44 +757,57 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
 
   // Filter certificates that have pdf_url
   const pdfCerts = certs.filter(c => c.pdf_url && c.pdf_url.trim() !== '');
+  if (pdfCerts.length === 0) {
+    throw new Error('None of the matching certificates have a saved PDF file to combine.');
+  }
 
   let mergedPagesCount = 0;
+  let lastMergeError = '';
+  const BATCH_SIZE = 4;
 
-  if (pdfCerts.length > 0) {
-    let loadedCount = 0;
-    for (const cert of pdfCerts) {
-      loadedCount++;
-      const pct = Math.round((loadedCount / pdfCerts.length) * 100);
-      if (typeof showLoaderProgress === 'function') {
-        showLoaderProgress(`Processing Certificates... ${cert.cert_number}`, pct);
-      } else {
-        showLoader(`Merging certificate PDF ${loadedCount} of ${pdfCerts.length} (${cert.cert_number})...`);
-      }
-      
+  for (let startIdx = 0; startIdx < pdfCerts.length; startIdx += BATCH_SIZE) {
+    const batch = pdfCerts.slice(startIdx, startIdx + BATCH_SIZE);
+    const pct = Math.round((Math.min(startIdx + batch.length, pdfCerts.length) / pdfCerts.length) * 100);
+    if (typeof showLoaderProgress === 'function') {
+      showLoaderProgress(`Processing Certificates (${Math.min(startIdx + batch.length, pdfCerts.length)}/${pdfCerts.length})...`, pct);
+    } else {
+      showLoader(`Fetching & merging certificate PDFs ${startIdx + 1}–${Math.min(startIdx + batch.length, pdfCerts.length)} of ${pdfCerts.length}...`);
+    }
+
+    const fetchedBatch = await Promise.all(batch.map(async (cert) => {
       try {
-        const proxyUrl = 'api/proxy_pdf.php?url=' + encodeURIComponent(cert.pdf_url);
-        const pdfBytesRes = await fetch(proxyUrl);
-        if (!pdfBytesRes.ok) {
-          console.warn(`Failed to fetch PDF for cert ${cert.cert_number}: ${pdfBytesRes.statusText}`);
-          continue;
-        }
-        const pdfBytes = await pdfBytesRes.arrayBuffer();
-        
-        // Validate magic bytes (%PDF)
-        if (pdfBytes.byteLength < 4) continue;
-        const headerBytes = new Uint8Array(pdfBytes.slice(0, 4));
-        const headerStr = String.fromCharCode(...headerBytes);
-        if (headerStr !== '%PDF') {
-          console.warn(`Invalid PDF header for cert ${cert.cert_number}`);
-          continue;
-        }
+        const pdfBytes = await fetchCertPdfBuffer(cert.pdf_url);
+        return { cert, pdfBytes, error: null };
+      } catch (err) {
+        return { cert, pdfBytes: null, error: err && err.message ? err.message : String(err) };
+      }
+    }));
 
+    for (const item of fetchedBatch) {
+      const { cert, pdfBytes, error } = item;
+      if (!pdfBytes) {
+        lastMergeError = `${cert.cert_number || 'Certificate'}: ${error || 'Failed to load PDF'}`;
+        console.warn(`Failed to fetch PDF for cert ${cert.cert_number}:`, error);
+        continue;
+      }
+
+      try {
         const pdfDoc = await pdfLibObj.PDFDocument.load(pdfBytes);
         let pagesToCopy = pdfDoc.getPageIndices();
         const isMultiPageInstrument = cert.instrument_slug === 'cube_mould' || cert.instrument_slug === 'cbr_mould' || cert.instrument_slug === 'sieves';
         if (!isMultiPageInstrument && pagesToCopy.length > 1) {
           pagesToCopy = [0];
         }
+
+        // Detect signature anchor Y positions and strip legacy images BEFORE copyPages
+        const srcPagesMeta = pagesToCopy.map(idx => {
+          const srcPage = pdfDoc.getPage(idx);
+          const { height } = srcPage.getSize();
+          const anchors = detectSignatureAnchorsMm(pdfDoc.context, srcPage, height, 2.83465);
+          stripDocImageXObjects(pdfDoc, srcPage);
+          return anchors;
+        });
+
         const copiedPages = await mergedPdf.copyPages(pdfDoc, pagesToCopy);
 
         // Generate QR Code PNG for this certificate (needed for BOTH Preview/Print and Save/Share)
@@ -760,24 +817,22 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
             const verifyUrl = `${appBaseUrl}/verify.php?cert=${encodeURIComponent(cert.cert_number)}`;
             const qrDataUrl = generateQRDataURLSync(verifyUrl, 128);
             if (qrDataUrl) {
-              const qrBytes = await fetch(qrDataUrl).then(r => r.arrayBuffer());
-              certQrImg = await mergedPdf.embedPng(qrBytes).catch(() => null);
+              const qrBytes = dataUrlToUint8Array(qrDataUrl);
+              if (qrBytes) {
+                certQrImg = await mergedPdf.embedPng(qrBytes).catch(() => null);
+              }
             }
           } catch (qrErr) {
             console.warn('QR code generation error:', qrErr);
           }
         }
 
-        copiedPages.forEach((page) => {
+        copiedPages.forEach((page, pageIdx) => {
           const { height } = page.getSize();
           const mmToPt = 2.83465;
+          const { forY, propY } = srcPagesMeta[pageIdx] || { forY: null, propY: null };
 
-          const { forY, propY } = detectSignatureAnchorsMm(page, height, mmToPt);
-
-          // STEP 1: Strip legacy header, footer, stamp, sign, and QR Image XObjects cleanly without whiteout clipping
-          stripPageImageXObjects(page);
-
-          // STEP 2: Draw QR Code cleanly in bottom-left (BOTH Preview/Print and Save/Share modes)
+          // STEP 1: Draw QR Code cleanly in bottom-left (BOTH Preview/Print and Save/Share modes)
           if (certQrImg) {
             page.drawImage(certQrImg, {
               x: 8 * mmToPt,
@@ -787,7 +842,7 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
             });
           }
 
-          // STEP 3: Draw Header, Footer, Stamp, Signature ONLY in Save/Share mode (includeLetterhead = true)
+          // STEP 2: Draw Header, Footer, Stamp, Signature ONLY in Save/Share mode (includeLetterhead = true)
           if (includeLetterhead) {
             // Header Image: x=3, y=3, w=204, h=30mm
             if (headerImg) {
@@ -845,9 +900,14 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
           mergedPagesCount++;
         });
       } catch (err) {
+        lastMergeError = `${cert.cert_number || 'Certificate'}: ${err && err.message ? err.message : String(err)}`;
         console.error(`Error merging PDF for ${cert.cert_number}:`, err);
       }
     }
+  }
+
+  if (mergedPagesCount === 0 || mergedPdf.getPageCount() === 0) {
+    throw new Error('Could not load any certificate PDF pages to combine' + (lastMergeError ? ` (${lastMergeError})` : '.'));
   }
 
   const mergedPdfBytes = await mergedPdf.save();

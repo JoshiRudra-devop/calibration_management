@@ -55,10 +55,12 @@ $instrumentId = $instrument['id'] ?? null;
             </div>
             <div class="title_input_pair">
                 <label for="make">MAKE:</label>
-                <select id="make" required>
-                    <option value="STANDARD" selected>STANDARD</option>
-                    <option value="ASC">ASC</option>
-                </select> 
+                <input type="text" id="make" value="SHREEJI" list="sievesMakeOptions" required>
+                <datalist id="sievesMakeOptions">
+                    <option value="SHREEJI">
+                    <option value="STANDARD">
+                    <option value="ASC">
+                </datalist>
             </div>
         </div>
 
@@ -351,15 +353,10 @@ $instrumentId = $instrument['id'] ?? null;
 
         if (subSizesDiv) subSizesDiv.style.display = 'block';
 
-        // Auto-select MAKE based on sieve category
-        const makeSelect = document.getElementById('make');
-        if (makeSelect) {
-            const normKey = normalizeSieveKey(size);
-            if (normKey === 'Brass 200 MM DIA' && (!makeSelect.value || makeSelect.value === 'ASC')) {
-                makeSelect.value = 'STANDARD';
-            } else if ((normKey === 'GI 300 MM DIA' || normKey === 'GI 450 MM DIA') && (!makeSelect.value || makeSelect.value === 'STANDARD')) {
-                makeSelect.value = 'ASC';
-            }
+        // Default MAKE to SHREEJI if blank, keeping any user-edited make intact
+        const makeInputEl = document.getElementById('make');
+        if (makeInputEl && !makeInputEl.value.trim()) {
+            makeInputEl.value = 'SHREEJI';
         }
         updateMake();
 
@@ -509,6 +506,7 @@ $instrumentId = $instrument['id'] ?? null;
         }
         const makeSelect = document.getElementById('make');
         if (makeSelect) {
+            makeSelect.addEventListener('input', updateMake);
             makeSelect.addEventListener('change', updateMake);
         }
     }

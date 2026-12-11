@@ -66,7 +66,7 @@ if (function_exists('curl_init')) {
     curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
     curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
     curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
     $pdfData  = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -81,7 +81,7 @@ if (($pdfData === false || $httpCode !== 200) && function_exists('stream_context
         ],
         "http" => [
             "user_agent" => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
-            "timeout" => 4
+            "timeout" => 15
         ]
     ];
     $pdfData = @file_get_contents($url, false, stream_context_create($arrContextOptions));

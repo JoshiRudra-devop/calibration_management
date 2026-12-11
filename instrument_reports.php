@@ -53,7 +53,7 @@ $instruments = $db->query("
     FROM instrument_types it 
     LEFT JOIN certificates c ON it.id = c.instrument_type_id 
     GROUP BY it.id 
-    ORDER BY it.sort_order ASC
+    ORDER BY it.label ASC
 ")->fetchAll();
 ?>
 
