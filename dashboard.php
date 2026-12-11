@@ -546,11 +546,56 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
   const mergedPdf = await pdfLibObj.PDFDocument.create();
   const appBaseUrl = (typeof SHREEJI_CONFIG !== 'undefined' && SHREEJI_CONFIG.appUrl) ? SHREEJI_CONFIG.appUrl : window.location.origin;
 
-  // Load letterhead images if includeLetterhead is true (for SAVE or SHARE)
+  // Load & prepare letterhead images if includeLetterhead is true (for SAVE or SHARE)
   let headerImg = null, footerImg = null, stampImg = null, signImg = null;
   if (includeLetterhead) {
     try {
       const fetchImg = (url) => fetch(url).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+      const makeTransparentPng = (bytes, cropEdgeFrac = 0, lumThreshold = 215) => new Promise((resolve) => {
+        if (!bytes) return resolve(null);
+        const blob = new Blob([bytes], { type: 'image/jpeg' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const w = img.naturalWidth || img.width;
+            const h = img.naturalHeight || img.height;
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const d = imgData.data;
+            const marginX = Math.floor(w * cropEdgeFrac);
+            const marginY = Math.floor(h * cropEdgeFrac);
+            for (let y = 0; y < h; y++) {
+              for (let x = 0; x < w; x++) {
+                const idx = (y * w + x) * 4;
+                if (x < marginX || x >= w - marginX || y < marginY || y >= h - marginY) {
+                  d[idx + 3] = 0;
+                  continue;
+                }
+                const lum = (d[idx] + d[idx + 1] + d[idx + 2]) / 3;
+                if (lum > lumThreshold) {
+                  d[idx + 3] = 0;
+                }
+              }
+            }
+            ctx.putImageData(imgData, 0, 0);
+            canvas.toBlob(async (pngBlob) => {
+              URL.revokeObjectURL(url);
+              resolve(pngBlob ? await pngBlob.arrayBuffer() : null);
+            }, 'image/png');
+          } catch (err) {
+            URL.revokeObjectURL(url);
+            resolve(null);
+          }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+        img.src = url;
+      });
+
       const [hBytes, fBytes, stBytes, siBytes] = await Promise.all([
         fetchImg('assets/images/header.jpeg'),
         fetchImg('assets/images/footer.jpeg'),
@@ -558,14 +603,113 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
         fetchImg('assets/images/sign.jpeg')
       ]);
 
+      const [stPngBytes, siPngBytes] = await Promise.all([
+        makeTransparentPng(stBytes, 0.04, 210),
+        makeTransparentPng(siBytes, 0.01, 215)
+      ]);
+
       if (hBytes)  headerImg  = await mergedPdf.embedJpg(hBytes).catch(() => null);
       if (fBytes)  footerImg  = await mergedPdf.embedJpg(fBytes).catch(() => null);
-      if (stBytes) stampImg   = await mergedPdf.embedJpg(stBytes).catch(() => null);
-      if (siBytes) signImg    = await mergedPdf.embedJpg(siBytes).catch(() => null);
+      if (stPngBytes) stampImg = await mergedPdf.embedPng(stPngBytes).catch(() => null);
+      else if (stBytes) stampImg = await mergedPdf.embedJpg(stBytes).catch(() => null);
+      if (siPngBytes) signImg = await mergedPdf.embedPng(siPngBytes).catch(() => null);
+      else if (siBytes) signImg = await mergedPdf.embedJpg(siBytes).catch(() => null);
     } catch (e) {
       console.warn('Letterhead image load warning:', e);
     }
   }
+
+  // Empty Form XObject used to cleanly strip legacy header/footer/stamp/sign/QR images without clipping vector text/tables
+  let emptyFormRef = null;
+  if (typeof pdfLibObj.PDFRawStream === 'function') {
+    const emptyFormDict = mergedPdf.context.obj({
+      Type: 'XObject',
+      Subtype: 'Form',
+      BBox: [0, 0, 1, 1]
+    });
+    emptyFormRef = mergedPdf.context.register(pdfLibObj.PDFRawStream.of(emptyFormDict, new Uint8Array(0)));
+  }
+
+  const stripPageImageXObjects = (page) => {
+    if (!emptyFormRef || !pdfLibObj.PDFName) return;
+    const visitedForms = new Set();
+    const walkXObjectDict = (xobjDict) => {
+      if (!xobjDict || !xobjDict.dict) return;
+      for (const [key, ref] of [...xobjDict.dict.entries()]) {
+        if (ref === emptyFormRef) continue;
+        const obj = mergedPdf.context.lookup(ref);
+        if (!obj || !obj.dict) continue;
+        const subtype = obj.dict.get(pdfLibObj.PDFName.of('Subtype'));
+        if (subtype === pdfLibObj.PDFName.of('Image')) {
+          const wObj = obj.dict.get(pdfLibObj.PDFName.of('Width'));
+          const hObj = obj.dict.get(pdfLibObj.PDFName.of('Height'));
+          const w = wObj && typeof wObj.asNumber === 'function' ? wObj.asNumber() : 0;
+          const h = hObj && typeof hObj.asNumber === 'function' ? hObj.asNumber() : 0;
+          if (w > 1400 && h > 1800) continue; // Keep full-page raster scans if any
+          xobjDict.set(key, emptyFormRef);
+        } else if (subtype === pdfLibObj.PDFName.of('Form')) {
+          const refKey = ref && ref.toString ? ref.toString() : String(key);
+          if (visitedForms.has(refKey)) continue;
+          visitedForms.add(refKey);
+          const subRes = obj.dict.lookup(pdfLibObj.PDFName.of('Resources'));
+          if (subRes && typeof subRes.lookup === 'function') {
+            walkXObjectDict(subRes.lookup(pdfLibObj.PDFName.of('XObject')));
+          }
+        }
+      }
+    };
+    const res = page.node && typeof page.node.Resources === 'function' ? page.node.Resources() : null;
+    if (res && typeof res.lookup === 'function') {
+      walkXObjectDict(res.lookup(pdfLibObj.PDFName.of('XObject')));
+    }
+  };
+
+  const detectSignatureAnchorsMm = (page, pageHeightPt, mmToPt) => {
+    let forY = null;
+    let propY = null;
+    try {
+      if (typeof pdfLibObj.decodePDFRawStream !== 'function') return { forY, propY };
+      const contents = page.node.Contents();
+      const refs = contents && contents.array ? contents.array : (contents ? [contents] : []);
+      let combinedStream = '';
+      for (const r of refs) {
+        const obj = mergedPdf.context.lookup(r);
+        if (!obj) continue;
+        let bytes = null;
+        if (typeof obj.getContents === 'function') {
+          const filter = obj.dict && obj.dict.get(pdfLibObj.PDFName.of('Filter'));
+          if (filter) {
+            try { bytes = pdfLibObj.decodePDFRawStream(obj).decode(); } catch (e) { bytes = obj.getContents(); }
+          } else {
+            bytes = obj.getContents();
+          }
+        } else if (obj.contents) {
+          try { bytes = pdfLibObj.decodePDFRawStream(obj).decode(); } catch (e) { bytes = obj.contents; }
+        }
+        if (bytes) {
+          combinedStream += new TextDecoder('latin1').decode(bytes) + '\n';
+        }
+      }
+      const btBlocks = combinedStream.match(/\bBT\b[\s\S]*?\bET\b/g) || [];
+      for (const block of btBlocks) {
+        let blockY = null;
+        const lines = block.split(/\r?\n/);
+        for (const line of lines) {
+          const tm = line.match(/([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+Tm\b/);
+          if (tm) blockY = parseFloat(tm[6]);
+          const td = line.match(/([\d.-]+)\s+([\d.-]+)\s+T[dD]\b/);
+          if (td) blockY = (blockY === null ? 0 : blockY) + parseFloat(td[2]);
+          if (blockY !== null && /\(FOR,\s*SHREEJI[^)]*\)\s*Tj/.test(line)) {
+            forY = (pageHeightPt - blockY) / mmToPt;
+          }
+          if (blockY !== null && /\(PROPRIETOR\)\s*Tj/.test(line)) {
+            propY = (pageHeightPt - blockY) / mmToPt;
+          }
+        }
+      }
+    } catch (e) {}
+    return { forY, propY };
+  };
 
   // Filter certificates that have pdf_url
   const pdfCerts = certs.filter(c => c.pdf_url && c.pdf_url.trim() !== '');
@@ -625,60 +769,19 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
         }
 
         copiedPages.forEach((page) => {
-          const { width, height } = page.getSize();
+          const { height } = page.getSize();
           const mmToPt = 2.83465;
 
-          // STEP 1: Always perform precise whiteout over the 5 image locations to strip old/legacy images cleanly
-          // 1. Top Header image whiteout (top 35mm)
-          page.drawRectangle({
-            x: 0,
-            y: height - (35 * mmToPt),
-            width: width,
-            height: 35 * mmToPt,
-            color: pdfLibObj.rgb(1, 1, 1)
-          });
+          const { forY, propY } = detectSignatureAnchorsMm(page, height, mmToPt);
 
-          // 2. Bottom Footer image whiteout (bottom 42mm / y=255..297mm)
-          page.drawRectangle({
-            x: 0,
-            y: 0,
-            width: width,
-            height: 42 * mmToPt,
-            color: pdfLibObj.rgb(1, 1, 1)
-          });
+          // STEP 1: Strip legacy header, footer, stamp, sign, and QR Image XObjects cleanly without whiteout clipping
+          stripPageImageXObjects(page);
 
-          // 3. Stamp image whiteout (x=108..147mm, y=210..249mm - isolated between REMARKS and FOR SHREEJI)
-          page.drawRectangle({
-            x: 108 * mmToPt,
-            y: (297 - 210 - 39) * mmToPt,
-            width: 39 * mmToPt,
-            height: 39 * mmToPt,
-            color: pdfLibObj.rgb(1, 1, 1)
-          });
-
-          // 4. Sign image whiteout (x=158..198mm, y=231..245mm - isolated between FOR SHREEJI and PROPRIETOR)
-          page.drawRectangle({
-            x: 158 * mmToPt,
-            y: (297 - 231 - 14) * mmToPt,
-            width: 40 * mmToPt,
-            height: 14 * mmToPt,
-            color: pdfLibObj.rgb(1, 1, 1)
-          });
-
-          // 5. QR Code area whiteout (x=6..29mm, y=231..254mm - isolated below REMARKS)
-          page.drawRectangle({
-            x: 6 * mmToPt,
-            y: (297 - 231 - 23) * mmToPt,
-            width: 23 * mmToPt,
-            height: 23 * mmToPt,
-            color: pdfLibObj.rgb(1, 1, 1)
-          });
-
-          // STEP 2: Draw QR Code image in BOTH Preview/Print and Save/Share mode
+          // STEP 2: Draw QR Code cleanly in bottom-left (BOTH Preview/Print and Save/Share modes)
           if (certQrImg) {
             page.drawImage(certQrImg, {
               x: 8 * mmToPt,
-              y: height - ((236 + 19) * mmToPt),
+              y: height - ((238 + 19) * mmToPt),
               width: 19 * mmToPt,
               height: 19 * mmToPt
             });
@@ -695,31 +798,45 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
                 height: 30 * mmToPt
               });
             }
-            // Footer Image: x=0, y=255, w=210, h=27mm
+            // Footer Image: x=0, y=267, w=210, h=27mm (leaves clear gap below QR & PROPRIETOR)
             if (footerImg) {
               page.drawImage(footerImg, {
-                x: 0,
-                y: height - ((255 + 27) * mmToPt),
+                x: 0 * mmToPt,
+                y: height - ((267 + 27) * mmToPt),
                 width: 210 * mmToPt,
                 height: 27 * mmToPt
               });
             }
-            // Stamp Image: x=110, y=212, w=35, h=35mm
+            // Stamp Image: 28x28mm aligned to signature block, clear of REMARKS, QR, and FOR SHREEJI
             if (stampImg) {
+              const stampY = (forY !== null && propY !== null)
+                ? Math.min(231, Math.max(218, ((forY + propY) / 2) - 14))
+                : 228;
               page.drawImage(stampImg, {
-                x: 110 * mmToPt,
-                y: height - ((212 + 35) * mmToPt),
-                width: 35 * mmToPt,
-                height: 35 * mmToPt
+                x: 112 * mmToPt,
+                y: height - ((stampY + 28) * mmToPt),
+                width: 28 * mmToPt,
+                height: 28 * mmToPt
               });
             }
-            // Signature Image: x=160, y=233, w=38, h=10mm
+            // Signature Image: vertically centered between FOR, SHREEJI INSTRUMENTS and PROPRIETOR
             if (signImg) {
+              let signY = 241;
+              let signH = 8;
+              if (forY !== null && propY !== null && (propY - forY) >= 8) {
+                const gapTop = forY + 0.8;
+                const gapBottom = propY - 3.2;
+                const avail = gapBottom - gapTop;
+                if (avail >= 5) {
+                  signH = Math.min(8, Math.max(5.5, avail - 2));
+                  signY = gapTop + (avail - signH) / 2;
+                }
+              }
               page.drawImage(signImg, {
-                x: 160 * mmToPt,
-                y: height - ((233 + 10) * mmToPt),
-                width: 38 * mmToPt,
-                height: 10 * mmToPt
+                x: 162 * mmToPt,
+                y: height - ((signY + signH) * mmToPt),
+                width: 34.5 * mmToPt,
+                height: signH * mmToPt
               });
             }
           }
@@ -758,81 +875,21 @@ async function exportCombinedPDF() {
   try {
     showLoader('Building combined PDF file with full letterhead images...');
     const blob = await getCombinedPDFBlob(true);
-    
-    showLoader('Saving combined PDF to Cloudinary...');
-    let uploadedUrl = null;
 
-    // Strategy 1: Direct Browser-to-Cloudinary Upload (Bypasses OpenResty body limits, 0% chance of 502 Bad Gateway)
-    try {
-      const sigRes = await fetch('api/get_cloudinary_signature.php');
-      const sigData = await sigRes.json();
-      if (sigData.success && sigData.signature) {
-        const formData = new FormData();
-        const fileName = `Combined_Certificates_${new Date().toISOString().slice(0,10)}.pdf`;
-        formData.append('file', blob, fileName);
-        formData.append('api_key', sigData.api_key);
-        formData.append('timestamp', sigData.timestamp);
-        formData.append('signature', sigData.signature);
-        formData.append('folder', sigData.folder);
-
-        const cldRes = await fetch(`https://api.cloudinary.com/v1_1/${sigData.cloud_name}/raw/upload`, {
-          method: 'POST',
-          body: formData
-        });
-        const cldData = await cldRes.json();
-        if (cldData.secure_url || cldData.url) {
-          uploadedUrl = cldData.secure_url || cldData.url;
-        }
-      }
-    } catch (directErr) {
-      if (window.SHREEJI_DEBUG) console.warn('Direct Cloudinary upload failed, trying server proxy:', directErr);
-    }
-
-    // Strategy 2: Server-side proxy upload if direct upload signature is not active
-    if (!uploadedUrl) {
-      try {
-        const reader = new FileReader();
-        const base64data = await new Promise((resolve, reject) => {
-          reader.onloadend = () => resolve(reader.result);
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
-        });
-
-        const response = await fetch('api/upload_combined_pdf.php', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': typeof SHREEJI_CONFIG !== 'undefined' ? SHREEJI_CONFIG.csrfToken : ''
-          },
-          body: JSON.stringify({ pdf_base64: base64data })
-        });
-        const data = await response.json();
-        if (data.success && data.url) {
-          uploadedUrl = data.url;
-        }
-      } catch (proxyErr) {
-        if (window.SHREEJI_DEBUG) console.warn('Server upload failed:', proxyErr);
-      }
-    }
-
-    if (uploadedUrl) {
-      showLoaderSuccess('Combined PDF saved to Cloudinary! ☁️✨');
-      window.open(uploadedUrl, '_blank');
-    } else {
-      // Strategy 3: Local download fallback if network/cloud upload is unreachable
-      const fileName = `Combined_Certificates_${new Date().toISOString().slice(0,10)}.pdf`;
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(() => {
-        if (link.parentNode) document.body.removeChild(link);
-        URL.revokeObjectURL(blobUrl);
-      }, 5000);
-      showLoaderSuccess('Combined PDF ready & downloaded! 📄✨');
-    }
+    // Direct download directly to user's device (no Cloudinary upload)
+    const fileName = `Combined_Certificates_${new Date().toISOString().slice(0, 10)}.pdf`;
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.style.display = 'none';
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      if (link.parentNode) document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+    }, 5000);
+    showLoaderSuccess('Combined PDF downloaded to device! 📄✨');
   } catch (err) {
     hideLoader();
     alert('Export Error: ' + err.message);
@@ -994,38 +1051,6 @@ async function generateCombinedStickers() {
   } catch (err) {
     hideLoader();
     alert('Sticker Error: ' + err.message);
-  }
-}
-
-async function shareCombinedPDF() {
-  try {
-    showLoader('Generating shareable combined PDF...');
-    const blob = await getCombinedPDFBlob();
-    const fileName = `Combined_Certificates_${new Date().toISOString().slice(0,10)}.pdf`;
-    const pdfFile = new File([blob], fileName, { type: 'application/pdf' });
-
-    if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-      await navigator.share({
-        files: [pdfFile],
-        title: 'Filtered Calibration Certificates',
-        text: 'Merged PDF of filtered calibration certificates from Shreeji Instruments'
-      });
-      showLoaderSuccess('Shared successfully!');
-    } else {
-      const blobUrl = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = fileName;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      showLoaderSuccess('Combined PDF downloaded to device! 📄');
-    }
-  } catch (err) {
-    hideLoader();
-    if (err.name !== 'AbortError') {
-      alert('Share Error: ' + err.message);
-    }
   }
 }
 

@@ -35,7 +35,7 @@ $activePage = $activePage ?? '';
 <?php
 require_once __DIR__ . '/master_instruments.php';
 $masterInstDict = getMasterInstruments();
-$expiringMasters = !empty($_SESSION['user_id']) ? checkMasterInstrumentsExpiration(60) : [];
+$expiringMasters = isFullyAuthenticated() ? checkMasterInstrumentsExpiration(60) : [];
 ?>
   <!-- Config for JS -->
   <script>
@@ -511,7 +511,7 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
       <a href="<?= APP_URL ?>/verify.php" class="top-brand-header__link" style="margin-right: 1.25rem;">
         <i class="fas fa-qrcode"></i> Verify Certificate
       </a>
-      <?php if (!empty($_SESSION['user_id'])): ?>
+      <?php if (isFullyAuthenticated()): ?>
         <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
           <a href="<?= APP_URL ?>/admin.php" class="top-brand-header__link" style="margin-right: 1.25rem; color: #fef08a !important; font-weight: 700;">
             <i class="fas fa-shield-alt"></i> Admin Panel
@@ -551,7 +551,7 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
       <a href="<?= APP_URL ?>/verify.php" class="mobile-nav-drawer__link <?= ($activePage === 'verify') ? 'active' : '' ?>">
         <i class="fas fa-qrcode"></i> Verify Certificate
       </a>
-      <?php if (!empty($_SESSION['user_id'])): ?>
+      <?php if (isFullyAuthenticated()): ?>
         <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
           <a href="<?= APP_URL ?>/admin.php" class="mobile-nav-drawer__link <?= ($activePage === 'admin') ? 'active' : '' ?>" style="color: #fef08a !important;">
             <i class="fas fa-shield-alt"></i> Admin Panel
@@ -599,7 +599,7 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
   </script>
 <?php endif; ?>
 
-<?php if (!empty($_SESSION['user_id']) && !empty($expiringMasters) && strpos($_SERVER['PHP_SELF'] ?? '', 'master_instruments_manager.php') === false): ?>
+<?php if (isFullyAuthenticated() && !empty($expiringMasters) && strpos($_SERVER['PHP_SELF'] ?? '', 'master_instruments_manager.php') === false): ?>
   <!-- ── Master Instruments Recalibration Alert Modal ── -->
   <div id="masterRecalibModal" class="modal-overlay" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.65); z-index: 100000; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
     <div style="background: #ffffff; width: 90%; max-width: 540px; border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); border: 2px solid #ef4444; overflow: hidden; animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);">

@@ -471,7 +471,7 @@ if ($action === 'users') {
     }
 
     $sql = "
-        SELECT u.id, u.name, u.phone, u.email, u.role, u.active,
+        SELECT u.id, u.name, u.phone, u.email, u.email_verified, u.two_factor_enabled, u.role, u.active,
                u.last_login_ip, u.last_login_at, u.last_login_device, u.last_login_location,
                u.last_seen_ip, u.last_seen_at, u.created_at,
                (SELECT COUNT(*) FROM audit_logs al WHERE al.user_id = u.id) AS event_count
@@ -491,6 +491,7 @@ if ($action === 'create_user' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = (string)($body['password'] ?? '');
     $role     = ($body['role'] ?? 'operator') === 'admin' ? 'admin' : 'operator';
     $active   = !empty($body['active']) ? 1 : 0;
+    $emailVerified = ($email !== '' && !empty($body['email_verified'])) ? 1 : 0;
 
     if ($name === '' || !preg_match('/^[0-9]{10}$/', $phone)) {
         jsonResponse(false, 'Valid name and 10-digit phone are required.');
@@ -507,10 +508,17 @@ if ($action === 'create_user' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($dup->fetch()) {
         jsonResponse(false, 'Phone number already exists.');
     }
+    if ($email !== '') {
+        $dupEmail = $db->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
+        $dupEmail->execute([$email]);
+        if ($dupEmail->fetch()) {
+            jsonResponse(false, 'Email address is already used by another user.');
+        }
+    }
 
     $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
-    $db->prepare("INSERT INTO users (name, phone, email, password_hash, role, active) VALUES (?, ?, ?, ?, ?, ?)")
-       ->execute([$name, $phone, $email !== '' ? $email : null, $hash, $role, $active]);
+    $db->prepare("INSERT INTO users (name, phone, email, email_verified, password_hash, role, active) VALUES (?, ?, ?, ?, ?, ?, ?)")
+       ->execute([$name, $phone, $email !== '' ? $email : null, $emailVerified, $hash, $role, $active]);
 
     $newId = (int)$db->lastInsertId();
     logAudit($adminId, 'USER_CREATE', 'users', $newId, ['name' => $name, 'phone' => $phone, 'role' => $role, 'active' => $active], "Admin created User #{$newId} ({$name})", $db);
@@ -524,6 +532,7 @@ if ($action === 'update_user' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $email  = strtolower(trim((string)($body['email'] ?? '')));
     $role   = ($body['role'] ?? 'operator') === 'admin' ? 'admin' : 'operator';
     $active = !empty($body['active']) ? 1 : 0;
+    $emailVerified = ($email !== '' && !empty($body['email_verified'])) ? 1 : 0;
 
     if ($uid <= 0 || $name === '' || !preg_match('/^[0-9]{10}$/', $phone)) {
         jsonResponse(false, 'Valid User ID, name, and 10-digit phone are required.');
@@ -540,9 +549,16 @@ if ($action === 'update_user' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($dup->fetch()) {
         jsonResponse(false, 'Phone number is already used by another user.');
     }
+    if ($email !== '') {
+        $dupEmail = $db->prepare("SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1");
+        $dupEmail->execute([$email, $uid]);
+        if ($dupEmail->fetch()) {
+            jsonResponse(false, 'Email address is already used by another user.');
+        }
+    }
 
-    $db->prepare("UPDATE users SET name = ?, phone = ?, email = ?, role = ?, active = ? WHERE id = ?")
-       ->execute([$name, $phone, $email !== '' ? $email : null, $role, $active, $uid]);
+    $db->prepare("UPDATE users SET name = ?, phone = ?, email = ?, email_verified = ?, role = ?, active = ? WHERE id = ?")
+       ->execute([$name, $phone, $email !== '' ? $email : null, $emailVerified, $role, $active, $uid]);
 
     logAudit($adminId, 'USER_UPDATE', 'users', $uid, ['name' => $name, 'phone' => $phone, 'role' => $role, 'active' => $active], "Admin updated User #{$uid} ({$name})", $db);
     jsonResponse(true, "User #{$uid} updated.");

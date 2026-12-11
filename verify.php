@@ -368,7 +368,7 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
 <header class="verify-header">
   <img src="<?= APP_URL ?>/assets/images/brand-logo.png?v=<?= filemtime(__DIR__ . '/assets/images/brand-logo.png') ?>" alt="Calibration Management System Logo">
   <h1>Calibration Management System</h1>
-  <?php if (!empty($_SESSION['user_id'])): ?>
+  <?php if (isFullyAuthenticated()): ?>
     <a href="<?= APP_URL ?>/index.php"><i class="fas fa-arrow-left"></i> Back to App</a>
   <?php else: ?>
     <a href="<?= APP_URL ?>/login.php"><i class="fas fa-sign-in-alt"></i> Staff Login</a>

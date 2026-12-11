@@ -56,6 +56,18 @@ define('CLOUDINARY_UPLOAD_PRESET', $_env['CLOUDINARY_UPLOAD_PRESET'] ?? getenv('
 // --- App ---
 define('APP_NAME',    $_env['APP_NAME']    ?? 'Calibration Management System');
 
+// --- Email Delivery & OTP Security ---
+define('MAIL_PROVIDER',        $_env['MAIL_PROVIDER']        ?? (getenv('MAIL_PROVIDER') ?: 'brevo'));
+define('BREVO_API_KEY',        $_env['BREVO_API_KEY']        ?? (getenv('BREVO_API_KEY') ?: ''));
+define('MAIL_FROM_EMAIL',      $_env['MAIL_FROM_EMAIL']      ?? (getenv('MAIL_FROM_EMAIL') ?: ''));
+define('MAIL_FROM_NAME',       $_env['MAIL_FROM_NAME']       ?? (getenv('MAIL_FROM_NAME') ?: APP_NAME));
+define('OTP_HMAC_SECRET',      $_env['OTP_HMAC_SECRET']      ?? (getenv('OTP_HMAC_SECRET') ?: ''));
+define('OTP_EXPIRY_SECONDS',   max(60, (int)($_env['OTP_EXPIRY_SECONDS']   ?? (getenv('OTP_EXPIRY_SECONDS') ?: 300))));
+define('OTP_MAX_ATTEMPTS',     max(1,  (int)($_env['OTP_MAX_ATTEMPTS']     ?? (getenv('OTP_MAX_ATTEMPTS') ?: 5))));
+define('OTP_RESEND_COOLDOWN',  max(15, (int)($_env['OTP_RESEND_COOLDOWN']  ?? (getenv('OTP_RESEND_COOLDOWN') ?: 60))));
+define('OTP_MAX_REQUESTS_15M', max(1,  (int)($_env['OTP_MAX_REQUESTS_15M'] ?? (getenv('OTP_MAX_REQUESTS_15M') ?: 5))));
+define('OTP_PENDING_TTL',      max(60, (int)($_env['OTP_PENDING_TTL']      ?? (getenv('OTP_PENDING_TTL') ?: 900))));
+
 // --- Support Contact (Error Pages) ---
 define('SUPPORT_NAME',  $_env['SUPPORT_NAME']  ?? 'Shreeji Instruments Support');
 define('SUPPORT_PHONE', $_env['SUPPORT_PHONE'] ?? '+91 99049 04610');
@@ -77,7 +89,10 @@ if ($docRoot && strpos($projectDir, $docRoot) === 0) {
     $relativePath = '/calibration certificate';
 }
 $relativePath = str_replace(' ', '%20', $relativePath);
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+$_isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+         || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https')
+         || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443');
+$protocol = $_isHttps ? "https://" : "http://";
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $dynamicAppUrl = rtrim($protocol . $host . $relativePath, '/');
 
@@ -87,11 +102,13 @@ define('TIMEZONE',    'Asia/Kolkata');
 
 date_default_timezone_set(TIMEZONE);
 
-// --- Session hardening ---
+// --- Session hardening (stay logged in until manual logout) ---
+ini_set('session.gc_maxlifetime', '31536000');
+ini_set('session.cookie_lifetime', '31536000');
 session_set_cookie_params([
     'lifetime' => 31536000,                                // Expire in 1 year instead of browser close
     'path'     => '/',
-    'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+    'secure'   => $_isHttps,
     'httponly' => true,                                    // Not accessible via JavaScript
     'samesite' => 'Strict',                               // Block cross-site requests
 ]);
@@ -99,7 +116,7 @@ session_start();
 
 // --- Idle session timeout ---
 // Removed: The user will now stay logged in until they explicitly click Logout.
-if (isset($_SESSION['user_id'])) {
+if (!empty($_SESSION['user_id']) && !empty($_SESSION['auth_verified']) && empty($_SESSION['otp_pending'])) {
     $_SESSION['last_activity'] = time();
 }
 
@@ -372,13 +389,77 @@ function clean(string $val): string {
     return htmlspecialchars(strip_tags(trim($val)));
 }
 
-// --- Auth check ---
-function requireLogin(): void {
-    $isApiCall = isset($_SERVER['HTTP_X_REQUESTED_WITH'])
+// --- Auth state helpers ---
+function isApiRequest(): bool {
+    return isset($_SERVER['HTTP_X_REQUESTED_WITH'])
         || isset($_SERVER['HTTP_X_CSRF_TOKEN'])
         || (isset($_SERVER['HTTP_ACCEPT']) && str_contains($_SERVER['HTTP_ACCEPT'], 'application/json'));
+}
 
-    if (empty($_SESSION['user_id'])) {
+function isFullyAuthenticated(): bool {
+    return !empty($_SESSION['user_id'])
+        && !empty($_SESSION['auth_verified'])
+        && $_SESSION['auth_verified'] === true
+        && empty($_SESSION['otp_pending']);
+}
+
+function hasPendingOtpSession(): bool {
+    if (empty($_SESSION['otp_pending']) || !is_array($_SESSION['otp_pending'])) {
+        return false;
+    }
+    $pending = $_SESSION['otp_pending'];
+    if (empty($pending['user_id']) || empty($pending['challenge_id']) || empty($pending['expires_at'])) {
+        unset($_SESSION['otp_pending']);
+        return false;
+    }
+    if ((int)$pending['expires_at'] < time()) {
+        unset($_SESSION['otp_pending']);
+        $_SESSION['otp_session_expired'] = true;
+        return false;
+    }
+    return true;
+}
+
+function clearAuthSession(bool $destroySession = false): void {
+    unset(
+        $_SESSION['user_id'],
+        $_SESSION['auth_verified'],
+        $_SESSION['user'],
+        $_SESSION['otp_pending'],
+        $_SESSION['otp_session_expired'],
+        $_SESSION['last_activity'],
+        $_SESSION['_last_seen_ping']
+    );
+    if ($destroySession) {
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 3600,
+                $params['path'], $params['domain'],
+                $params['secure'], $params['httponly']
+            );
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_destroy();
+        }
+    }
+}
+
+// --- Auth check ---
+function requireLogin(): void {
+    $isApiCall = isApiRequest();
+
+    if (!isFullyAuthenticated()) {
+        // Pending OTP session must never access protected pages or APIs
+        if (hasPendingOtpSession()) {
+            if ($isApiCall) {
+                jsonResponse(false, 'OTP verification required.', ['otp_required' => true], 401);
+            }
+            header('Location: ' . APP_URL . '/verify_otp.php');
+            exit;
+        }
+        // Clear any partial/legacy session keys without auth_verified
+        unset($_SESSION['user_id'], $_SESSION['auth_verified'], $_SESSION['user']);
         if ($isApiCall) {
             jsonResponse(false, 'Unauthorised', [], 401);
         }
@@ -395,8 +476,7 @@ function requireLogin(): void {
             $stmt->execute([(int)$_SESSION['user_id']]);
             $u = $stmt->fetch();
             if (!$u || (int)$u['active'] !== 1) {
-                $_SESSION = [];
-                @session_destroy();
+                clearAuthSession(true);
                 if ($isApiCall) {
                     jsonResponse(false, 'Account disabled or not found.', [], 401);
                 }
@@ -428,7 +508,7 @@ function requireLogin(): void {
 function requireRole(string $role): void {
     requireLogin();
     if (($_SESSION['user']['role'] ?? '') !== $role) {
-        if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) || isset($_SERVER['HTTP_X_CSRF_TOKEN'])) {
+        if (isApiRequest()) {
             jsonResponse(false, 'Forbidden', [], 403);
         }
         header('Location: ' . APP_URL . '/dashboard.php');

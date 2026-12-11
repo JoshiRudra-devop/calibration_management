@@ -54,13 +54,30 @@ $instrumentId = $instrument['id'] ?? null;
         <label for="quantity">NO. OF CUBE:</label>
         <input type="number" id="quantity" name="quantity" required min="1" oninput="generateSerialInputs()" onchange="generateSerialInputs()">
       </div>
+      <div class="title_input_pair" style="margin-top: 10px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #f8fcfb; padding: 12px 14px; border-radius: 8px; border: 1.5px solid var(--border);">
+          <div>
+            <label for="btnToggleHasSerial" style="margin: 0; display: block; font-weight: 700; font-size: 12.5px; color: var(--primary-dk);">IS THERE SERIAL NO.?</label>
+            <span id="serialModeHint" style="font-size: 11.5px; color: var(--text-lt); font-weight: 500;">
+              Yes — enter each cube's serial number manually
+            </span>
+          </div>
+          <div class="readings-toggle-controls">
+            <input type="checkbox" id="hasSerialNumbers" name="hasSerialNumbers" checked hidden>
+            <button type="button" id="btnToggleHasSerial" class="readings-toggle-btn is-active" aria-pressed="true">
+              <span class="readings-toggle-track"><span class="readings-toggle-thumb"></span></span>
+              <span id="serialToggleLabel">Yes (Manual Serial No.)</span>
+            </button>
+          </div>
+        </div>
+        <div id="autoSerialPreview" style="display: none; margin-top: 8px; padding: 8px 12px; background: #e0f2f1; border: 1px solid #b2dfdb; border-radius: 6px; font-size: 12px; color: #004d40; font-weight: 600;"></div>
+      </div>
       <div id="serialInputs" style="margin-top: 10px; margin-bottom: 15px;"></div>
       <?php include __DIR__ . '/../includes/certificate_loader.php'; ?>
       
   <script src="<?= APP_URL ?>/assets/js/general-v3.js?v=3.6.0&t=<?= time() ?>"></script>
 <script>
     window.INSTRUMENT_SLUG = 'isi_cube';
-    let pdfSaved = false;
 
     // IMAGE PRELOADING LOGIC
     let headerImgB64, footerImgB64, stampImgB64, signImgB64;
@@ -87,6 +104,62 @@ $instrumentId = $instrument['id'] ?? null;
       });
     }
 
+    function formatIsiAutoSerial(index) {
+      return 'ISI-' + String(index).padStart(3, '0');
+    }
+
+    function isManualSerialEnabled() {
+      const cb = document.getElementById('hasSerialNumbers');
+      return cb ? cb.checked : true;
+    }
+
+    window.syncSerialModeUI = function() {
+      const hasSerial = isManualSerialEnabled();
+      const btn       = document.getElementById('btnToggleHasSerial');
+      const labelEl   = document.getElementById('serialToggleLabel');
+      const hintEl    = document.getElementById('serialModeHint');
+      const previewEl = document.getElementById('autoSerialPreview');
+      const container = document.getElementById('serialInputs');
+      const qty       = parseInt((document.getElementById('quantity') || {}).value, 10);
+
+      if (btn) {
+        btn.classList.toggle('is-active', hasSerial);
+        btn.setAttribute('aria-pressed', hasSerial ? 'true' : 'false');
+      }
+      if (labelEl) {
+        labelEl.textContent = hasSerial ? 'Yes (Manual Serial No.)' : 'No (Auto ISI-001...)';
+      }
+      if (hintEl) {
+        hintEl.textContent = hasSerial
+          ? "Yes — enter each cube's serial number manually"
+          : 'No — auto-generate ISI-001 to ISI-N sequence';
+      }
+      if (container) {
+        container.style.display = hasSerial ? 'block' : 'none';
+        container.querySelectorAll('input').forEach(inp => {
+          inp.disabled = !hasSerial;
+          inp.required = hasSerial;
+        });
+      }
+      if (previewEl) {
+        if (hasSerial) {
+          previewEl.style.display = 'none';
+          previewEl.textContent = '';
+        } else {
+          previewEl.style.display = 'block';
+          if (!isNaN(qty) && qty > 0) {
+            const first = formatIsiAutoSerial(1);
+            const last  = formatIsiAutoSerial(qty);
+            previewEl.textContent = qty === 1
+              ? `Auto-generated Serial No.: ${first}`
+              : `Auto-generated Serial No.: ${first} to ${last} (${qty} cubes)`;
+          } else {
+            previewEl.textContent = 'Auto-generated Serial No.: ISI-001, ISI-002, ... (enter No. of Cube above)';
+          }
+        }
+      }
+    };
+
     function getFormDetails() {
       const getVal = (id) => {
         const el = document.getElementById(id);
@@ -99,6 +172,7 @@ $instrumentId = $instrument['id'] ?? null;
       const partyName = getVal("partyName");
       const qtyStr = getVal("quantity");
       const qty = parseInt(qtyStr) || 0;
+      const hasSerial = isManualSerialEnabled();
       let serials = [];
       let detailsObj = {
         certificateNumber: certNo,
@@ -107,12 +181,13 @@ $instrumentId = $instrument['id'] ?? null;
         partyName: partyName,
         quantity: qtyStr,
         size: getVal("size"),
+        hasSerialNumbers: hasSerial,
         nextCalibrationDate: formatDate(getVal("nextCalibrationDate")),
         saveentry: `ISICube_${partyName}_${certNo}`
       };
 
       for (let i = 1; i <= qty; i++) {
-        const val = getVal(`serial${i}`);
+        const val = hasSerial ? getVal(`serial${i}`) : formatIsiAutoSerial(i);
         serials.push(val);
         detailsObj[`serial${i}`] = val;
       }
@@ -128,24 +203,52 @@ $instrumentId = $instrument['id'] ?? null;
       const qty = parseInt(qtyInput.value);
       const container = document.getElementById('serialInputs');
       if (!container) return;
+      const hasSerial = isManualSerialEnabled();
+
       if (isNaN(qty) || qty <= 0) {
         container.innerHTML = '';
+        window.syncSerialModeUI();
         return;
       }
-      const currentInputs = container.querySelectorAll('input');
-      const currentCount = currentInputs.length;
-      if (qty > currentCount) {
-        for (let i = currentCount + 1; i <= qty; i++) {
-          const div = document.createElement('div');
-          div.className = 'title_input_pair';
-          div.style.marginBottom = '10px';
-          div.innerHTML = `<label for="serial${i}">Cube #${i} Serial No:</label><input type="text" id="serial${i}" name="serial${i}" placeholder="Enter Serial No for Cube ${i}" required>`;
-          container.appendChild(div);
+
+      if (hasSerial) {
+        const currentInputs = container.querySelectorAll('input');
+        const currentCount = currentInputs.length;
+        if (qty > currentCount) {
+          for (let i = currentCount + 1; i <= qty; i++) {
+            const div = document.createElement('div');
+            div.className = 'title_input_pair';
+            div.style.marginBottom = '10px';
+            div.innerHTML = `<label for="serial${i}">Cube #${i} Serial No:</label><input type="text" id="serial${i}" name="serial${i}" placeholder="Enter Serial No for Cube ${i}" required>`;
+            container.appendChild(div);
+          }
+        } else if (qty < currentCount) {
+          for (let i = currentCount; i > qty; i--) {
+            const input = document.getElementById(`serial${i}`);
+            if (input && input.parentElement) input.parentElement.remove();
+          }
         }
-      } else if (qty < currentCount) {
-        for (let i = currentCount; i > qty; i--) {
-          const input = document.getElementById(`serial${i}`);
-          if (input && input.parentElement) input.parentElement.remove();
+      }
+
+      window.syncSerialModeUI();
+    };
+
+    window.restoreDynamicFormFields = function(formData) {
+      const cb = document.getElementById('hasSerialNumbers');
+      if (cb) {
+        if (formData && Object.prototype.hasOwnProperty.call(formData, 'hasSerialNumbers')) {
+          cb.checked = Boolean(formData.hasSerialNumbers);
+        } else {
+          cb.checked = true;
+        }
+      }
+      window.generateSerialInputs();
+      if (isManualSerialEnabled() && formData) {
+        for (const [key, value] of Object.entries(formData)) {
+          if (/^serial\d+$/.test(key)) {
+            const inp = document.getElementById(key);
+            if (inp) inp.value = value;
+          }
         }
       }
     };
@@ -218,8 +321,11 @@ $instrumentId = $instrument['id'] ?? null;
       const headers = [["SR.NO", "SERIAL NO", "LENGTH", "HEIGHT", "WIDTH"]];
       const allRows = [];
       const serials = details.serials || [];
+      const hasSerial = details.hasSerialNumbers !== false;
       for (let i = 1; i <= qty; i++) {
-        const serialNo = serials[i-1] || details[`serial${i}`] || "";
+        const serialNo = hasSerial
+          ? (serials[i - 1] || details[`serial${i}`] || "")
+          : (serials[i - 1] || formatIsiAutoSerial(i));
         allRows.push([i, serialNo, length, height, width]);
       }
       const pageCount = Math.ceil(allRows.length / 10);
@@ -284,7 +390,7 @@ $instrumentId = $instrument['id'] ?? null;
       return window.addCertificateDetails(doc, details);
     }
 
-    // Preload images on load & listen to quantity changes
+    // Preload images on load & listen to quantity & serial toggle changes
     document.addEventListener("DOMContentLoaded", async function() {
       const qtyInput = document.getElementById('quantity');
       if (qtyInput) {
@@ -292,6 +398,20 @@ $instrumentId = $instrument['id'] ?? null;
         qtyInput.addEventListener('change', window.generateSerialInputs);
         qtyInput.addEventListener('keyup', window.generateSerialInputs);
       }
+
+      const toggleBtn = document.getElementById('btnToggleHasSerial');
+      const hasSerialCb = document.getElementById('hasSerialNumbers');
+      if (toggleBtn && hasSerialCb) {
+        toggleBtn.addEventListener('click', function() {
+          hasSerialCb.checked = !hasSerialCb.checked;
+          hasSerialCb.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        hasSerialCb.addEventListener('change', function() {
+          window.generateSerialInputs();
+        });
+      }
+      window.syncSerialModeUI();
+
       await prepareImages();
     });
   

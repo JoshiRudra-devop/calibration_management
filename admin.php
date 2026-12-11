@@ -349,7 +349,7 @@ $adminIp = getClientIp();
       <div class="adm-form-row"><label>Full Name</label><input id="umName" required></div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
         <div class="adm-form-row"><label>Phone (10 digits)</label><input id="umPhone" pattern="[0-9]{10}" maxlength="10" required></div>
-        <div class="adm-form-row"><label>Email (optional)</label><input type="email" id="umEmail"></div>
+        <div class="adm-form-row"><label>Email (required for OTP login)</label><input type="email" id="umEmail"></div>
       </div>
       <div class="adm-form-row" id="umPassRow"><label>Password (min 8 chars + 1 number)</label><input type="password" id="umPass"></div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
@@ -357,8 +357,9 @@ $adminIp = getClientIp();
           <label>Role</label>
           <select id="umRole"><option value="operator">Operator</option><option value="admin">Admin</option></select>
         </div>
-        <div class="adm-form-row" style="padding-top:1.4rem;">
+        <div class="adm-form-row" style="padding-top:1.4rem; display:flex; gap:1rem; flex-wrap:wrap;">
           <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="umActive" style="width:auto;" checked> Active</label>
+          <label style="display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="umEmailVerified" style="width:auto;"> Email Verified</label>
         </div>
       </div>
       <button type="submit" class="adm-btn adm-btn-primary" style="width:100%; justify-content:center; padding:0.7rem;">Save User</button>
@@ -668,7 +669,7 @@ async function loadUsers() {
     const isSelf = Number(u.id) === MY_ADMIN_ID;
     return '<tr>' +
       '<td><button class="uid-link" onclick="filterAuditByUser(' + Number(u.id) + ')">#' + esc(u.id) + '</button>' + (isSelf ? ' <span class="badge b-blue">You</span>' : '') + '<div style="font-size:11px;color:var(--text-lt);">' + esc(u.event_count) + ' logs</div></td>' +
-      '<td><strong>' + esc(u.name) + '</strong><div style="font-size:11.5px;">' + esc(u.phone) + '</div><div style="font-size:11px;color:var(--text-lt);">' + esc(u.email || '-') + '</div></td>' +
+      '<td><strong>' + esc(u.name) + '</strong><div style="font-size:11.5px;">' + esc(u.phone) + '</div><div style="font-size:11px;color:var(--text-lt);">' + esc(u.email || '-') + ' ' + (u.email ? (Number(u.email_verified) === 1 ? '<span class="badge b-green" title="Verified for OTP">Verified</span>' : '<span class="badge b-amber" title="Not verified">Unverified</span>') : '') + '</div></td>' +
       '<td><span class="badge ' + (u.role === 'admin' ? 'b-blue' : 'b-teal') + '">' + esc(u.role.toUpperCase()) + '</span> <span class="badge ' + (Number(u.active) ? 'b-green' : 'b-red') + '">' + (Number(u.active) ? 'Active' : 'Disabled') + '</span></td>' +
       '<td>' + (u.last_login_ip ? '<button class="ip-link" onclick="filterAuditByIp(\'' + esc(u.last_login_ip) + '\')">' + esc(u.last_login_ip) + '</button>' : '-') + '<div style="font-size:11px;color:var(--text-lt);">' + esc(u.last_login_at || '') + '</div></td>' +
       '<td><div>' + esc(u.last_login_device || '-') + '</div><div style="font-size:11px;color:var(--text-lt);">' + esc(u.last_login_location || '-') + '</div></td>' +
@@ -690,6 +691,7 @@ function openUserModal(id = 0) {
   document.getElementById('umEmail').value = u ? (u.email || '') : '';
   document.getElementById('umRole').value = u ? u.role : 'operator';
   document.getElementById('umActive').checked = u ? Number(u.active) === 1 : true;
+  document.getElementById('umEmailVerified').checked = u ? Number(u.email_verified) === 1 : false;
   document.getElementById('umPassRow').style.display = u ? 'none' : 'block';
   document.getElementById('umPass').required = !u;
   openModal('userModal');
@@ -705,6 +707,7 @@ document.getElementById('userForm').addEventListener('submit', async (e) => {
     email: document.getElementById('umEmail').value.trim(),
     role: document.getElementById('umRole').value,
     active: document.getElementById('umActive').checked ? 1 : 0,
+    email_verified: document.getElementById('umEmailVerified').checked ? 1 : 0,
     password: document.getElementById('umPass').value,
   });
   if (res.success) { closeModal('userModal'); Loader.success(res.message); loadUsers(); }

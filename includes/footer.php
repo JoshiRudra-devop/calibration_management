@@ -33,7 +33,7 @@ $showFooterContent = (basename($_SERVER['PHP_SELF']) === 'about.php' || basename
 </footer>
 <?php endif; ?>
 
-<?php if (!$isEmbed): ?>
+<?php if (!$isEmbed && function_exists('isFullyAuthenticated') && isFullyAuthenticated()): ?>
 <!-- Bottom Navigation Bar (Laptops/Desktops) -->
 <div class="bottom-nav-bar">
   <a href="<?= APP_URL ?>/index.php" class="bottom-nav-bar__btn <?= $activePage==='home'?'active':'' ?>">

@@ -146,7 +146,7 @@ function addQRCodeToPDF(doc, certNumber) {
     for (let i = 1; i <= pageCount; i++) {
       doc.setPage(i);
       try {
-        doc.addImage(qrDataUrl, 'PNG', 8, 233, 19, 19, undefined, 'FAST');
+        doc.addImage(qrDataUrl, 'PNG', 8, 238, 19, 19, undefined, 'FAST');
       } catch (e) {
         console.error("Error adding QR code image to page " + i, e);
       }
@@ -411,10 +411,10 @@ async function addLetterhead(doc) {
     const stamp  = await getImg('stamp.jpeg');
     const sign   = await getImg('sign.jpeg');
 
-    doc.addImage(header, 'JPEG', 3, 3, 210, 30);
-    doc.addImage(footer, 'JPEG', 0, 255, 210, 27);
-    doc.addImage(stamp,  'JPEG', 103, 220, 28, 28);
-    doc.addImage(sign,   'JPEG', 162, 225, 34.5, 8);
+    doc.addImage(header, 'JPEG', 3, 3, 204, 30);
+    doc.addImage(footer, 'JPEG', 0, 267, 210, 30);
+    doc.addImage(stamp,  'JPEG', 113, 228, 28, 28);
+    doc.addImage(sign,   'JPEG', 162, 241, 34.5, 8);
   } catch (e) {
     console.warn('Letterhead images not loaded', e);
   }

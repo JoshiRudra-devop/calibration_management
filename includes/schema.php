@@ -215,3 +215,108 @@ function ensureAdminSchema(PDO $db): void {
         error_log('ensureAdminSchema warning: ' . $e->getMessage());
     }
 }
+
+/**
+ * Ensures OTP authentication tables and user email-verification flags exist.
+ */
+function ensureOtpSchema(PDO $db): void {
+    static $done = false;
+    if ($done || !empty($_SESSION['_otp_schema_v1_done'])) {
+        $done = true;
+        return;
+    }
+
+    $markerFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_otp_v1_' . md5(DB_HOST . '_' . DB_NAME) . '.lock';
+    if (@file_exists($markerFile)) {
+        $done = true;
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_otp_schema_v1_done'] = true;
+        }
+        return;
+    }
+
+    try {
+        $userCols = $db->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
+        $alter = [];
+        if (!in_array('email_verified', $userCols, true)) {
+            $alter[] = "ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER email";
+        }
+        if (!in_array('two_factor_enabled', $userCols, true)) {
+            $alter[] = "ADD COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER email_verified";
+        }
+        if (!empty($alter)) {
+            $db->exec("ALTER TABLE users " . implode(', ', $alter));
+        }
+
+        createTableWithFkFallback(
+            $db,
+            "CREATE TABLE IF NOT EXISTS otp_challenges (
+              id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              user_id        INT UNSIGNED NOT NULL,
+              challenge_id   CHAR(64) NOT NULL,
+              email          VARCHAR(150) NOT NULL,
+              otp_hash       CHAR(64) NOT NULL,
+              ip_address     VARCHAR(45) NOT NULL,
+              user_agent     VARCHAR(255) NULL,
+              expires_at     DATETIME NOT NULL,
+              attempts       TINYINT UNSIGNED NOT NULL DEFAULT 0,
+              max_attempts   TINYINT UNSIGNED NOT NULL DEFAULT 5,
+              last_resent_at DATETIME NULL DEFAULT NULL,
+              resend_count   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+              consumed_at    DATETIME NULL DEFAULT NULL,
+              invalidated_at DATETIME NULL DEFAULT NULL,
+              created_at     DATETIME NOT NULL,
+              UNIQUE KEY uk_otp_challenge_id (challenge_id),
+              INDEX idx_otp_user_active (user_id, consumed_at, invalidated_at, expires_at),
+              INDEX idx_otp_expires (expires_at),
+              INDEX idx_otp_created (created_at),
+              INDEX idx_otp_ip_created (ip_address, created_at),
+              CONSTRAINT fk_otp_challenges_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+            "CREATE TABLE IF NOT EXISTS otp_challenges (
+              id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              user_id        INT UNSIGNED NOT NULL,
+              challenge_id   CHAR(64) NOT NULL,
+              email          VARCHAR(150) NOT NULL,
+              otp_hash       CHAR(64) NOT NULL,
+              ip_address     VARCHAR(45) NOT NULL,
+              user_agent     VARCHAR(255) NULL,
+              expires_at     DATETIME NOT NULL,
+              attempts       TINYINT UNSIGNED NOT NULL DEFAULT 0,
+              max_attempts   TINYINT UNSIGNED NOT NULL DEFAULT 5,
+              last_resent_at DATETIME NULL DEFAULT NULL,
+              resend_count   TINYINT UNSIGNED NOT NULL DEFAULT 0,
+              consumed_at    DATETIME NULL DEFAULT NULL,
+              invalidated_at DATETIME NULL DEFAULT NULL,
+              created_at     DATETIME NOT NULL,
+              UNIQUE KEY uk_otp_challenge_id (challenge_id),
+              INDEX idx_otp_user_active (user_id, consumed_at, invalidated_at, expires_at),
+              INDEX idx_otp_expires (expires_at),
+              INDEX idx_otp_created (created_at),
+              INDEX idx_otp_ip_created (ip_address, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"
+        );
+
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS otp_rate_limits (
+              id           BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              rl_key       VARCHAR(128) NOT NULL,
+              hits         INT UNSIGNED NOT NULL DEFAULT 0,
+              window_start DATETIME NOT NULL,
+              locked_until DATETIME NULL DEFAULT NULL,
+              updated_at   DATETIME NOT NULL,
+              UNIQUE KEY uk_otp_rl_key (rl_key),
+              INDEX idx_otp_rl_window (window_start),
+              INDEX idx_otp_rl_locked (locked_until)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+        ");
+
+        @file_put_contents($markerFile, date('c'));
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION['_otp_schema_v1_done'] = true;
+        }
+        $done = true;
+    } catch (Throwable $e) {
+        error_log('ensureOtpSchema warning: ' . $e->getMessage());
+    }
+}
