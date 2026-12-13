@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/cloudinary.php';
 require_once __DIR__ . '/../includes/audit.php';
+require_once __DIR__ . '/../includes/isi_cube_pages.php';
 requireLogin();
 
 header('Content-Type: application/json');
@@ -74,7 +75,26 @@ if ($certId) {
     }
 }
 
-if (!$isUpdate) {
+$hasNumberedPages = usesNumberedCertificatePages($data['instrument_type']);
+if ($hasNumberedPages) {
+    $pageCount = numberedCertificatePageCount($data['instrument_type'], $data['quantity'] ?? null, $data['pdf_page_count'] ?? null);
+    $token = $data['isi_cube_reservation'] ?? '';
+    $reservation = is_string($token) ? ($_SESSION['isi_cube_reservations'][$token] ?? null) : null;
+    if (!$reservation || $reservation['expires'] < time() || $pageCount === false
+        || $reservation['cert_id'] !== (int)$certId || $reservation['count'] !== $pageCount
+        || $pageCount !== (int)($data['pdf_page_count'] ?? 0)
+        || ($reservation['slug'] ?? 'isi_cube') !== $data['instrument_type']
+        || $reservation['first'] !== ($data['cert_number'] ?? null)
+        || ($certId && (!$isUpdate || (int)$existingCert['instrument_type_id'] !== (int)$instrType['id']))) {
+        jsonResponse(false, 'Reserve certificate numbers before saving the certificate PDF.', [], 409);
+    }
+    $certNumber = $reservation['first'];
+    $data['form_data'] = is_array($data['form_data'] ?? null) ? $data['form_data'] : [];
+    $data['form_data']['certificatePageNumbers'] = numberedCertificatePageNumbers($data['instrument_type'], $certNumber, $pageCount);
+    $data['form_data']['certificateReservedPages'] = $reservation['reserved'];
+}
+
+if (!$isUpdate && !$hasNumberedPages) {
     // ── Auto-generate cert number per instrument type (Monthly sequence format) ────────────
     try {
         $db->beginTransaction();
@@ -112,7 +132,7 @@ if (!$isUpdate) {
 }
 
 // Override if user supplied a custom cert number
-if (!empty($data['cert_number'])) {
+if (!$hasNumberedPages && !empty($data['cert_number'])) {
     $certNumber = clean($data['cert_number']);
 }
 
@@ -137,6 +157,12 @@ $pdfPublicId = null;
 
 $instrLabel = $instrType['label'] ?? 'Other Instruments';
 $siteLocation = clean($data['site_location'] ?? '');
+
+$pdfPageCount = filter_var($data['pdf_page_count'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+if ($pdfPageCount !== false) {
+    $data['form_data'] = is_array($data['form_data'] ?? null) ? $data['form_data'] : [];
+    $data['form_data']['pdfPageCount'] = $pdfPageCount;
+}
 
 // Serialize form_data and extract scalar fields early so unchanged updates skip Cloudinary & DB writes
 $formData = !empty($data['form_data']) ? (is_array($data['form_data']) ? json_encode($data['form_data']) : $data['form_data']) : null;
@@ -238,6 +264,10 @@ if (!empty($_FILES['pdf_file']['tmp_name'])) {
     } catch (Throwable $e) {
         error_log('Cloudinary upload error: ' . $e->getMessage());
     }
+}
+
+if (($hasNumberedPages || $pdfPageCount !== false) && !$pdfUrl) {
+    jsonResponse(false, 'The certificate PDF could not be uploaded. Please retry.', [], 502);
 }
 
 // Prepared form_data above before Cloudinary check
@@ -358,6 +388,8 @@ try {
     }
 
     $db->commit();
+
+    if ($hasNumberedPages) unset($_SESSION['isi_cube_reservations'][$token]);
 
     jsonResponse(true, 'Certificate saved successfully', [
         'cert_id'     => $certId,

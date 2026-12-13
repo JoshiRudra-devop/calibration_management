@@ -5,6 +5,7 @@
 // ============================================================
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/schema.php';
+requireLogin();
 $pageTitle  = 'New Report â€“ Calibration Management System';
 $activePage = 'create_certificate';
 include __DIR__ . '/includes/header.php';
@@ -1616,6 +1617,7 @@ async function generateUnifiedPDF(includeLetterhead = true) {
     };
 
     try {
+      delete doc.certificatePageNumbers;
       const details = typeof iframeWindow.getFormDetails === 'function' ? iframeWindow.getFormDetails() : {};
       if (typeof iframeWindow.addCertificateDetails === 'function') {
         iframeWindow.addCertificateDetails(doc, details);
@@ -1628,6 +1630,7 @@ async function generateUnifiedPDF(includeLetterhead = true) {
       const addQR = iframeWindow.addQRCodeToPDF || window.addQRCodeToPDF;
       if (typeof addQR === 'function') addQR(doc, details.certificateNumber);
     } finally {
+      delete doc.certificatePageNumbers;
       doc.addPage = orgAddPage;
       doc.setPage = orgSetPage;
       doc.internal.getNumberOfPages = orgGetPages;

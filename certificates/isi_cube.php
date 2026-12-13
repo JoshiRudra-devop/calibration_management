@@ -253,58 +253,54 @@ $instrumentId = $instrument['id'] ?? null;
       }
     };
 
-    function incrementCertificateNumber(baseCertNo, increment) {
-      if (increment === 0) return baseCertNo;
-      let val = baseCertNo;
-      for (let i = 0; i < increment; i++) {
-        const match = val.match(/^(.*?)(\d+)$/);
-        if (match) {
-          const prefix = match[1];
-          const numStr = match[2];
-          const nextNum = parseInt(numStr, 10) + 1;
-          const paddedNum = String(nextNum).padStart(numStr.length, '0');
-          val = prefix + paddedNum;
-        } else {
-          break;
-        }
-      }
-      return val;
-    }
-
-    function drawHeader(doc, details, Yalign, withImages) {
-      details = details || {};
-      
+    function drawHeader(doc, details) {
+      const center = doc.internal.pageSize.getWidth() / 2;
       doc.setFont("helvetica", "bold");
       doc.setFontSize(23);
-      doc.text("TEST REPORT FOR ISI CUBE MOULD", doc.internal.pageSize.getWidth() / 2, Yalign, { align: 'center' });
-      Yalign += 7;
-      doc.text(`${details.size || ''}`, doc.internal.pageSize.getWidth() / 2, Yalign, { align: 'center' });
+      doc.text("TEST REPORT FOR ISI CUBE MOULD", center, 50, { align: 'center' });
+      doc.text(details.size || '', center, 57, { align: 'center' });
 
       doc.setFontSize(12);
-      Yalign += 10;
-      doc.text(`DATE:-${details.calibrationDate || ''}`, 155, Yalign);
-      doc.text(`REF NO                        :-     ${details.certificateNumber || ''}`, 14, Yalign);
-      Yalign += 10;
-      doc.text(`NAME OF PARTY        :-     ${details.partyName || ''}`, 14, Yalign);
-      Yalign += 10;
-      doc.text(`EQUIPMENT NAME     :-     ISI CUBE MOULD (${details.size || ''})`, 14, Yalign);
-      Yalign += 10;
-      doc.text(`NEXT DUE DATE        :-     ${details.nextCalibrationDate || ''}`, 14, Yalign);
-
-      // --- Site Location with wrapping (only value, not prefix) ---
-      const siteLocPrefix = "SITE LOCATION          :-     ";
-      const prefixWidth = doc.getTextWidth(siteLocPrefix);
-      const maxWidth = 180 - prefixWidth;
-      const siteLocStr = details.siteLocation || "";
-      const siteLocLines = doc.splitTextToSize(siteLocStr, maxWidth);
-      Yalign += 10;
-      doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign);
-      for (let i = 1; i < siteLocLines.length; i++) {
-        Yalign += 4;
-        doc.text(siteLocLines[i], 14 + prefixWidth , Yalign);
+      doc.text(`DATE:-${details.calibrationDate || ''}`, 155, 66);
+      doc.text(`REF NO                        :-     ${details.certificateNumber || ''}`, 14, 66);
+      const fields = [
+        ['NAME OF PARTY', details.partyName],
+        ['EQUIPMENT NAME', `ISI CUBE MOULD (${details.size || ''})`],
+        ['NEXT DUE DATE', details.nextCalibrationDate],
+      ];
+      let y = 74;
+      fields.forEach(([label, value]) => {
+        const text = value || '';
+        doc.setFontSize(12);
+        doc.text(label, 14, y);
+        doc.text(':-', 60, y);
+        let lines = doc.splitTextToSize(text, 126);
+        if (lines.length > 2) {
+          doc.setFontSize(Math.min(11, 12 * 126 / doc.getTextWidth(text) * 1.8));
+          lines = doc.splitTextToSize(text, 126);
+          if (lines.length > 2) {
+            doc.setFontSize(doc.getFontSize() * 0.5);
+            lines = doc.splitTextToSize(text, 126);
+          }
+        }
+        lines.forEach((line, i) => doc.text(line, 68, y + i * 4.5));
+        y += 8 + Math.max(0, lines.length - 1) * 4.5;
+      });
+      doc.setFontSize(12);
+      doc.text('SITE LOCATION', 14, y);
+      doc.text(':-', 60, y);
+      const locationWidth = 126;
+      const wrappedLocation = doc.splitTextToSize(details.siteLocation || '', locationWidth);
+      const locationLines = wrappedLocation.slice(0, 3);
+      if (wrappedLocation.length > 3) {
+        let lastLine = locationLines[2].trimEnd();
+        while (doc.getTextWidth(lastLine + '…') > locationWidth) {
+          lastLine = lastLine.slice(0, -1).trimEnd();
+        }
+        locationLines[2] = lastLine + '…';
       }
-      Yalign += ((siteLocLines.length - 1) + 5);
-      return Yalign;
+      locationLines.forEach((line, i) => doc.text(line, 68, y + i * 4.5));
+      return y + 5 + Math.max(0, locationLines.length - 1) * 4.5;
     }
 
     window.addCertificateDetails = function(doc, details) {
@@ -329,18 +325,28 @@ $instrumentId = $instrument['id'] ?? null;
         allRows.push([i, serialNo, length, height, width]);
       }
       const pageCount = Math.ceil(allRows.length / 10);
+      doc.certificatePageNumbers = [];
       for (let page = 0; page < pageCount; page++) {
         if (page > 0) doc.addPage();
         let pageRows = allRows.slice(page * 10, page * 10 + 10);
-        let refNo = incrementCertificateNumber(details.certificateNumber || "", page);
+        let refNo = incrementPrintedCertificateNumber(details.certificateNumber || "", page);
         let pageDetails = { ...details, certificateNumber: refNo };
-        let tableY = drawHeader(doc, pageDetails, 50, false);
+        doc.certificatePageNumbers.push(refNo);
+        const tableY = drawHeader(doc, pageDetails);
         doc.autoTable({
           head: headers,
           body: pageRows,
-          startY: tableY + 1,
+          startY: tableY,
+          margin: { left: 14, right: 14, bottom: 70 },
+          didParseCell({ section, column, cell }) {
+            if (section !== 'body' || column.index !== 1) return;
+            doc.setFontSize(cell.styles.fontSize);
+            const width = doc.getTextWidth(cell.text.join(' '));
+            if (width > 40) cell.styles.fontSize *= 40 / width;
+          },
           styles: {
             fontSize: 12,
+            cellPadding: 1.5,
             lineColor: [0, 0, 0],
             textColor: [0, 0, 0],
             lineWidth: 0.2,
@@ -367,23 +373,26 @@ $instrumentId = $instrument['id'] ?? null;
             fillColor: [255, 255, 255]
           }
         });
-        let tableEndY = (doc.autoTable && doc.autoTable.previous) ? doc.autoTable.previous.finalY : tableY + 40;
-        let endY = (doc.lastAutoTable ? doc.lastAutoTable.finalY : Yalign) + 4;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.text("CALIBRATED BY: YOGESH B JOSHI", 14, 206);
-      doc.setFontSize(9);
-      const rem1 = doc.splitTextToSize("• REMARKS: This certificate is valid for 12 months from the date of calibration.", 85);
-      let rY = 212;
-      for (let line of rem1) { doc.text(line, 14, rY); rY += 4.5; }
-      const rem2 = doc.splitTextToSize("• This certificate refers to the value obtained at the time of calibration.", 85);
-      for (let line of rem2) { doc.text(line, 14, rY); rY += 4.5; }
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10.5);
-      doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 236);
-      doc.text("PROPRIETOR", 170, 254);
+        const calibratedY = doc.lastAutoTable.finalY + 7;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.text("CALIBRATED BY: YOGESH B JOSHI", 14, calibratedY);
+        doc.setFontSize(9);
+        const remarks = [
+          "• REMARKS: This certificate is valid for 12 months from the date of calibration.",
+          "• This certificate refers to the value obtained at the time of calibration.",
+        ];
+        let remarksY = calibratedY + 6;
+        for (const remark of remarks) {
+          const lines = doc.splitTextToSize(remark, 175);
+          for (const line of lines) {
+            doc.text(line, 14, remarksY);
+            remarksY += 4.5;
+          }
+        }
+        doc.setFontSize(10.5);
+        doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 236);
+        doc.text("PROPRIETOR", 170, 254);
       }
     };
     function addCertificateDetails(doc, details) {

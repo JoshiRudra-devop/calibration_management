@@ -61,7 +61,6 @@ $instrumentId = $instrument['id'] ?? null;
   <script>
     console.log("Cube Mould script block parsing...");
     window.INSTRUMENT_SLUG = 'cube_mould';
-    let pdfSaved = false;
 
     // IMAGE PRELOADING LOGIC
     let headerImgB64, footerImgB64, stampImgB64, signImgB64;
@@ -124,24 +123,6 @@ $instrumentId = $instrument['id'] ?? null;
       };
     }
     window.getFormDetails = getFormDetails;
-
-    function incrementCertificateNumber(baseCertNo, increment) {
-      if (increment === 0) return baseCertNo;
-      let val = baseCertNo;
-      for (let i = 0; i < increment; i++) {
-        const match = val.match(/^(.*?)(\d+)$/);
-        if (match) {
-          const prefix = match[1];
-          const numStr = match[2];
-          const nextNum = parseInt(numStr, 10) + 1;
-          const paddedNum = String(nextNum).padStart(numStr.length, '0');
-          val = prefix + paddedNum;
-        } else {
-          break;
-        }
-      }
-      return val;
-    }
 
     function drawHeader(doc, details, Yalign, withImages) {
       details = details || {};
@@ -209,10 +190,12 @@ $instrumentId = $instrument['id'] ?? null;
         allRows.push([i, length, height, width]);
       }
       const pageCount = Math.ceil(allRows.length / 10);
+      doc.certificatePageNumbers = [];
       for (let page = 0; page < pageCount; page++) {
         if (page > 0) doc.addPage();
         let pageRows = allRows.slice(page * 10, page * 10 + 10);
-        let refNo = incrementCertificateNumber(details.certificateNumber || "", page);
+        let refNo = incrementPrintedCertificateNumber(details.certificateNumber || "", page);
+        doc.certificatePageNumbers.push(refNo);
         let pageDetails = { ...details, certificateNumber: refNo };
         let tableY = drawHeader(doc, pageDetails, 50, false);
         

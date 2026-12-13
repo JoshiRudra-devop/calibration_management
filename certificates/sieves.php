@@ -575,6 +575,7 @@ $instrumentId = $instrument['id'] ?? null;
         let currentY = 46;
         const rawCertNo = details.certificateNumber !== undefined && details.certificateNumber !== null ? String(details.certificateNumber).trim() : '';
 
+        doc.certificatePageNumbers = [];
         while (testResults.length > 0) {
             if (!isFirstPage) {
                 doc.addPage();
@@ -583,6 +584,7 @@ $instrumentId = $instrument['id'] ?? null;
             }
 
             const currentCertNo = (pageIndex > 1 && rawCertNo) ? `${rawCertNo}-${pageIndex}` : rawCertNo;
+            doc.certificatePageNumbers.push(currentCertNo);
 
             doc.setFont("helvetica", "bold");
             doc.setFontSize(25);   

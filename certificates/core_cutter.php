@@ -148,10 +148,12 @@ window.addCertificateDetails = function(doc, details)
   let qty = parseInt(details.quantity);
   if (isNaN(qty) || qty <= 0) qty = 1;
 
+  doc.certificatePageNumbers = [];
   for (let page = 0; page < qty; page++) {
     if (page > 0) doc.addPage();
 
-    let pageCertNo = incrementCertificateNumber(details.certificateNumber || "", page);
+    const pageCertNo = incrementPrintedCertificateNumber(details.certificateNumber || "", page);
+    doc.certificatePageNumbers.push(pageCertNo);
     let pageSerialNo = details.useCertNoAsSerial ? pageCertNo : incrementCertificateNumber(details.serialNo || "", page);
 
     let Yalign = 50;

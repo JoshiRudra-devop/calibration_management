@@ -4,6 +4,7 @@
 //  No login required. CAPTCHA + rate-limit protected.
 // ============================================================
 require_once __DIR__ . '/includes/config.php';
+require_once __DIR__ . '/includes/isi_cube_pages.php';
 // No requireLogin() — intentionally public
 
 // ── Rate limiting (session-based, 15 attempts / 15 min) ───
@@ -33,19 +34,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['cert'])) {
     $certNumber = clean($_GET['cert']);
     $db = getDB();
     try {
-        $stmt = $db->prepare("
-            SELECT c.cert_number, c.party_name, c.site_location,
-                   c.calibration_date, c.next_due_date, c.pdf_url,
-                   it.label AS instrument_label
-            FROM   certificates c
-            JOIN   instrument_types it ON it.id = c.instrument_type_id
-            WHERE  c.cert_number = ?
-            LIMIT  1
-        ");
-        $stmt->execute([$certNumber]);
-        $cert = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($cert) {
+        $cert = findVerificationCertificate($db, $certNumber);
+        $page = isset($_GET['page'])
+            ? filter_var($_GET['page'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+            : null;
+        if ($cert && ($page === false || ($page !== null && $cert['pdf_page_count'] !== null
+            && $page > (int)$cert['pdf_page_count']))) {
+            $error = 'This page number does not exist on the certificate.';
+        } elseif ($cert) {
             $result = $cert;
+            $result['pdf_page'] = $cert['numbered_pdf_page'] ?? $page;
             $result['is_expired'] = !empty($cert['next_due_date'])
                 && $cert['next_due_date'] < date('Y-m-d');
         } else {
@@ -76,17 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Valid CAPTCHA — look up certificate
             $db = getDB();
             try {
-                $stmt = $db->prepare("
-                    SELECT c.cert_number, c.party_name, c.site_location,
-                           c.calibration_date, c.next_due_date, c.pdf_url,
-                           it.label AS instrument_label
-                    FROM   certificates c
-                    JOIN   instrument_types it ON it.id = c.instrument_type_id
-                    WHERE  c.cert_number = ?
-                    LIMIT  1
-                ");
-                $stmt->execute([$certNumber]);
-                $cert = $stmt->fetch(PDO::FETCH_ASSOC);
+                $cert = findVerificationCertificate($db, $certNumber);
 
                 if (!$cert) {
                     $error       = 'No certificate found with that number. Please check and try again.';
@@ -384,6 +372,9 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
         <div>
           <div style="font-size:0.78rem; color:#5c7c77; margin-bottom:0.25rem; text-transform:uppercase; letter-spacing:0.04em;">Certificate Number</div>
           <div class="cert-number"><?= htmlspecialchars($result['cert_number']) ?></div>
+          <?php if (isset($result['pdf_page'])): ?>
+            <div>PDF page <?= (int)$result['pdf_page'] ?></div>
+          <?php endif; ?>
         </div>
         <div style="margin-left:auto;">
           <?php if ($result['is_expired']): ?>
@@ -432,7 +423,7 @@ $captchaQuestion = htmlspecialchars($_SESSION['captcha_q'] ?? '? + ?', ENT_QUOTE
 
       <?php if (!empty($result['pdf_url'])): ?>
       <div class="pdf-link-row">
-        <a href="<?= htmlspecialchars($result['pdf_url']) ?>" target="_blank" rel="noopener" class="btn-pdf">
+        <a href="<?= htmlspecialchars($result['pdf_url'] . (isset($result['pdf_page']) ? '#page=' . (int)$result['pdf_page'] : '')) ?>" target="_blank" rel="noopener" class="btn-pdf">
           <i class="fas fa-file-pdf"></i> View PDF Certificate
         </a>
         <a href="<?= APP_URL ?>/verify.php" class="btn-verify-again">

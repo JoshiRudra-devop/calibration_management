@@ -22,27 +22,6 @@ async function applyLetterhead(doc) {
   }
 }
 
-window.addQRCodeToPDF = function(doc, certNumber) {
-  if (!certNumber) return;
-  const baseUrl = (typeof SHREEJI_CONFIG !== 'undefined' && SHREEJI_CONFIG.appUrl) ? SHREEJI_CONFIG.appUrl : window.location.origin;
-  const verifyUrl = `${baseUrl}/verify.php?cert=${encodeURIComponent(certNumber)}`;
-  if (typeof generateQRDataURLSync === 'function' && typeof QRCode !== 'undefined') {
-    const qrDataUrl = generateQRDataURLSync(verifyUrl, 128);
-    if (qrDataUrl) {
-      const pageCount = doc.internal.getNumberOfPages();
-      for (let i = 1; i <= pageCount; i++) {
-        doc.setPage(i);
-        try {
-          doc.addImage(qrDataUrl, 'PNG', 8, 238, 19, 19, undefined, 'FAST');
-        } catch (e) {}
-      }
-    }
-  }
-};
-function addQRCodeToPDF(doc, certNumber) {
-  return window.addQRCodeToPDF(doc, certNumber);
-}
-
 window.toggleCertNoAsSerial = function(checkboxElem) {
   const useCertCheck = (checkboxElem && checkboxElem.nodeType) ? checkboxElem : (document.getElementById("useCertNoAsSerial") || (checkboxElem && typeof checkboxElem === 'object' && checkboxElem.target ? checkboxElem.target : null));
   if (!useCertCheck) return;
@@ -159,7 +138,22 @@ function safeGetFormDetails() {
   };
 }
 
+function hasNumberedCertificatePages() {
+  return ['cube_mould', 'isi_cube', 'cbr_mould', 'sieves', 'core_cutter', 'slumcone'].includes(window.INSTRUMENT_SLUG);
+}
+
+function incrementPrintedCertificateNumber(baseCertNo, increment) {
+  if (increment === 0) return baseCertNo;
+  const match = baseCertNo.match(/^(.+-[0-9]{4})([0-9]{2,})$/);
+  if (!match) return baseCertNo;
+  return match[1] + String(Number(match[2]) + increment).padStart(match[2].length, '0');
+}
+
 function safeAddCertificateDetails(doc, details) {
+  if (hasNumberedCertificatePages()) {
+    window.addCertificateDetails(doc, details);
+    return;
+  }
   let executed = false;
   if (typeof window.addCertificateDetails === 'function') {
     try {
@@ -956,6 +950,11 @@ async function prefillForm() {
 
     if (result.success && result.form_data) {
       const formData = result.form_data;
+      window.hasSavedPdfPageCount = Number.isInteger(formData.pdfPageCount) && formData.pdfPageCount > 0;
+      if (hasNumberedCertificatePages()) {
+        window.hasSavedNumberedCertificatePages = Array.isArray(formData.certificatePageNumbers) || Array.isArray(formData.cubeMouldPageNumbers)
+          || (window.INSTRUMENT_SLUG === 'isi_cube' && formData.isiCubePdfVersion === 2);
+      }
 
       // Sync "Use Certificate No. as Serial No." state before setting inputs so
       // custom serial numbers from existing or legacy certificates are never overwritten.
@@ -1113,7 +1112,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
       const urlParamsNow = new URLSearchParams(window.location.search);
       const activeCertId = window.CURRENT_CERT_ID || urlParamsNow.get('id');
-      if (activeCertId && window._hasExistingPdfUrl && window._savedFormFingerprint !== null && getCertFormFingerprint() === window._savedFormFingerprint) {
+      const hasCurrentLayout = hasNumberedCertificatePages()
+        ? window.hasSavedNumberedCertificatePages
+        : window.hasSavedPdfPageCount;
+      if (hasCurrentLayout && activeCertId && window._hasExistingPdfUrl && window._savedFormFingerprint !== null && getCertFormFingerprint() === window._savedFormFingerprint) {
         pdfSaved = true;
         formModified = false;
         updateDockState();
@@ -1138,9 +1140,34 @@ document.addEventListener('DOMContentLoaded', function() {
 
       try {
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+        let doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
 
-        const details = safeGetFormDetails();
+        let details = safeGetFormDetails();
+        const countSievesPages = window.INSTRUMENT_SLUG === 'sieves';
+        if (countSievesPages) safeAddCertificateDetails(doc, details);
+        if (hasNumberedCertificatePages()) {
+          const response = await fetch(CERTIFICATE_CONFIG.apiBase + '/reserve_isi_cube_pages.php', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': SHREEJI_CONFIG.csrfToken,
+            },
+            body: JSON.stringify({
+              cert_id: activeCertId || null,
+              instrument_type: window.INSTRUMENT_SLUG,
+              quantity: details.quantity,
+              pdf_page_count: countSievesPages ? doc.internal.getNumberOfPages() : null,
+              reservation: window.isiCubeReservation,
+            }),
+          });
+          const reservation = await response.json();
+          if (!reservation.success) throw new Error(reservation.message);
+          window.isiCubeReservation = reservation.reservation;
+          document.getElementById('certificateNumber').value = reservation.cert_number;
+          document.getElementById('certificateNumber').dispatchEvent(new Event('input', { bubbles: true }));
+          details = safeGetFormDetails();
+          if (countSievesPages) doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+        }
         safeAddCertificateDetails(doc, details);
         await applyLetterhead(doc);
         if (typeof addQRCodeToPDF === 'function') {
@@ -1158,7 +1185,9 @@ document.addEventListener('DOMContentLoaded', function() {
           const inputs = form.querySelectorAll('input, select, textarea');
           inputs.forEach(input => {
             if (input.id && input.type !== 'file' && input.type !== 'submit' && input.type !== 'button') {
-              formDataObj[input.id] = input.value;
+              formDataObj[input.id] = window.INSTRUMENT_SLUG === 'isi_cube' && input.id === 'hasSerialNumbers'
+                ? input.checked
+                : input.value;
             }
           });
 
@@ -1193,6 +1222,8 @@ document.addEventListener('DOMContentLoaded', function() {
             cert_number: details.certificateNumber,
             cube_serials: details.serials || details.cube_serials || [],
             pdf_base64: base64,
+            pdf_page_count: doc.internal.getNumberOfPages(),
+            isi_cube_reservation: window.isiCubeReservation,
             form_data: formDataObj,
             csrf_token: (typeof SHREEJI_CONFIG !== 'undefined' ? SHREEJI_CONFIG.csrfToken : '')
           };
@@ -1207,6 +1238,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const result = await response.json();
 
             if (result.success) {
+              if (hasNumberedCertificatePages()) {
+                window.isiCubeReservation = undefined;
+                window.hasSavedNumberedCertificatePages = true;
+              }
               if (result.cert_id) {
                 window.CURRENT_CERT_ID = parseInt(result.cert_id, 10);
                 if (!window.frameElement && window.history && typeof window.history.replaceState === 'function') {
@@ -1218,7 +1253,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (delBtn) delBtn.style.display = '';
               }
               window._savedFormFingerprint = getCertFormFingerprint();
-              if (result.pdf_url) window._hasExistingPdfUrl = true;
+              if (result.pdf_url) {
+                window._hasExistingPdfUrl = true;
+                window.hasSavedPdfPageCount = true;
+              }
               updateCertificateTimestampsUI(result.created_at, result.updated_at);
 
               if (window.frameElement) {
@@ -1248,7 +1286,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
         reader.readAsDataURL(pdfBlob);
       } catch (error) {
-        alert('Error generating PDF: ' + error.message);
+        if (window.frameElement) {
+          window.frameElement.dispatchEvent(new CustomEvent('iframeSaveError', { detail: error }));
+        } else {
+          alert('Could not save certificate: ' + error.message);
+        }
         hideLoader();
       }
     });

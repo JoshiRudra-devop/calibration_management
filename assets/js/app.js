@@ -132,24 +132,33 @@ function generateQRDataURLSync(text, pixelSize = 128) {
   }
 }
 
+function certificateVerificationUrl(baseUrl, certNumber, pageNumber = null) {
+  const query = new URLSearchParams({ cert: certNumber });
+  if (pageNumber !== null) query.set('page', String(pageNumber));
+  return `${baseUrl}/verify.php?${query}`;
+}
+
 function addQRCodeToPDF(doc, certNumber) {
   if (!certNumber) return;
   const baseUrl = (typeof SHREEJI_CONFIG !== 'undefined' && SHREEJI_CONFIG.appUrl) 
     ? SHREEJI_CONFIG.appUrl 
     : window.location.origin;
   
-  const verifyUrl = `${baseUrl}/verify.php?cert=${encodeURIComponent(certNumber)}`;
-  const qrDataUrl = generateQRDataURLSync(verifyUrl, 128);
-
-  if (qrDataUrl) {
-    const pageCount = doc.internal.getNumberOfPages();
-    for (let i = 1; i <= pageCount; i++) {
-      doc.setPage(i);
-      try {
-        doc.addImage(qrDataUrl, 'PNG', 8, 238, 19, 19, undefined, 'FAST');
-      } catch (e) {
-        console.error("Error adding QR code image to page " + i, e);
-      }
+  const codes = new Map();
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page++) {
+    const pageCertNumber = doc.certificatePageNumbers?.[page - 1];
+    const verifyUrl = certificateVerificationUrl(baseUrl, pageCertNumber || certNumber, pageCertNumber ? null : page);
+    if (!codes.has(verifyUrl)) {
+      codes.set(verifyUrl, generateQRDataURLSync(verifyUrl, 128));
+    }
+    const image = codes.get(verifyUrl);
+    if (!image) continue;
+    doc.setPage(page);
+    try {
+      doc.addImage(image, 'PNG', 8, 238, 19, 19, undefined, 'FAST');
+    } catch (error) {
+      console.error("Error adding QR code image to page " + page, error);
     }
   }
 }

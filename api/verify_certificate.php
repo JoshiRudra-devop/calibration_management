@@ -5,6 +5,7 @@
 //  No authentication required. CAPTCHA + rate-limit protected.
 // ============================================================
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/isi_cube_pages.php';
 // No requireLogin() — intentionally public
 
 header('Content-Type: application/json');
@@ -69,17 +70,7 @@ if (empty($certNumber)) {
 $db = getDB();
 
 try {
-    $stmt = $db->prepare("
-        SELECT c.cert_number, c.party_name, c.site_location,
-               c.calibration_date, c.next_due_date, c.pdf_url,
-               it.label AS instrument_label
-        FROM   certificates c
-        JOIN   instrument_types it ON it.id = c.instrument_type_id
-        WHERE  c.cert_number = ?
-        LIMIT  1
-    ");
-    $stmt->execute([$certNumber]);
-    $cert = $stmt->fetch(PDO::FETCH_ASSOC);
+    $cert = findVerificationCertificate($db, $certNumber);
 
     if (!$cert) {
         jsonResponse(false, 'Certificate not found. Please check the number and try again.', [], 404);

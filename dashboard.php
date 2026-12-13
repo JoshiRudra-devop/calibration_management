@@ -793,11 +793,7 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
 
       try {
         const pdfDoc = await pdfLibObj.PDFDocument.load(pdfBytes);
-        let pagesToCopy = pdfDoc.getPageIndices();
-        const isMultiPageInstrument = cert.instrument_slug === 'cube_mould' || cert.instrument_slug === 'cbr_mould' || cert.instrument_slug === 'sieves';
-        if (!isMultiPageInstrument && pagesToCopy.length > 1) {
-          pagesToCopy = [0];
-        }
+        const pagesToCopy = pdfDoc.getPageIndices();
 
         // Detect signature anchor Y positions and strip legacy images BEFORE copyPages
         const srcPagesMeta = pagesToCopy.map(idx => {
@@ -810,20 +806,28 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
 
         const copiedPages = await mergedPdf.copyPages(pdfDoc, pagesToCopy);
 
-        // Generate QR Code PNG for this certificate (needed for BOTH Preview/Print and Save/Share)
-        let certQrImg = null;
-        if (cert.cert_number && typeof generateQRDataURLSync === 'function') {
+        // Use the saved page numbers when rebuilding verification QRs.
+        let pageNumbers = [];
+        if (cert.form_data) {
           try {
-            const verifyUrl = `${appBaseUrl}/verify.php?cert=${encodeURIComponent(cert.cert_number)}`;
+            const formData = typeof cert.form_data === 'string' ? JSON.parse(cert.form_data) : cert.form_data;
+            pageNumbers = formData?.certificatePageNumbers || formData?.cubeMouldPageNumbers || formData?.isiCubePageNumbers || [];
+          } catch (error) {
+            console.warn('Could not read certificate page numbers:', error);
+          }
+        }
+        const qrImages = new Map();
+        for (const sourceIndex of pagesToCopy) {
+          const pageCertNumber = pageNumbers[sourceIndex];
+          const number = pageCertNumber || cert.cert_number;
+          if (!number || typeof generateQRDataURLSync !== 'function') continue;
+          try {
+            const verifyUrl = certificateVerificationUrl(appBaseUrl, number, pageCertNumber ? null : sourceIndex + 1);
             const qrDataUrl = generateQRDataURLSync(verifyUrl, 128);
-            if (qrDataUrl) {
-              const qrBytes = dataUrlToUint8Array(qrDataUrl);
-              if (qrBytes) {
-                certQrImg = await mergedPdf.embedPng(qrBytes).catch(() => null);
-              }
-            }
-          } catch (qrErr) {
-            console.warn('QR code generation error:', qrErr);
+            const qrBytes = qrDataUrl ? dataUrlToUint8Array(qrDataUrl) : null;
+            qrImages.set(sourceIndex, qrBytes ? await mergedPdf.embedPng(qrBytes) : null);
+          } catch (error) {
+            console.warn('QR code generation error:', error);
           }
         }
 
@@ -833,6 +837,7 @@ async function getCombinedPDFBlob(includeLetterhead = true) {
           const { forY, propY } = srcPagesMeta[pageIdx] || { forY: null, propY: null };
 
           // STEP 1: Draw QR Code cleanly in bottom-left (BOTH Preview/Print and Save/Share modes)
+          const certQrImg = qrImages.get(pagesToCopy[pageIdx]);
           if (certQrImg) {
             page.drawImage(certQrImg, {
               x: 8 * mmToPt,

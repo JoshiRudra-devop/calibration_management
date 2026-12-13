@@ -141,7 +141,7 @@ document.getElementById('contactForm').addEventListener('submit', async function
     const response = await fetch(SHREEJI_CONFIG.apiBase + '/contact.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, subject, message })
+      body: JSON.stringify({ name, email, subject, message, csrf_token: SHREEJI_CONFIG.csrfToken })
     });
     
     const data = await response.json();

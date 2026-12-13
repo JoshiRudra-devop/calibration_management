@@ -76,24 +76,6 @@ $instrumentId = $instrument['id'] ?? null;
     const INSTRUMENT_ID = <?= json_encode($instrumentId) ?>;
     window.INSTRUMENT_SLUG = 'cbr_mould';
 
-    function incrementCertificateNumber(baseCertNo, increment) {
-      if (!baseCertNo || increment === 0) return baseCertNo;
-      let val = baseCertNo;
-      for (let i = 0; i < increment; i++) {
-        const match = val.match(/^(.*?)(\d+)$/);
-        if (match) {
-          const prefix = match[1];
-          const numStr = match[2];
-          const nextNum = parseInt(numStr, 10) + 1;
-          const paddedNum = String(nextNum).padStart(numStr.length, '0');
-          val = prefix + paddedNum;
-        } else {
-          break;
-        }
-      }
-      return val;
-    }
-
     function updateCbrIdRange() {
       const idInput = document.getElementById('idNoRange');
       const certInput = document.getElementById('certificateNumber');
@@ -107,7 +89,7 @@ $instrumentId = $instrument['id'] ?? null;
         return;
       }
       if (qty > 1) {
-        const lastCert = incrementCertificateNumber(baseCert, qty - 1);
+        const lastCert = incrementPrintedCertificateNumber(baseCert, qty - 1);
         idInput.value = `${baseCert} to ${lastCert}`;
       } else {
         idInput.value = baseCert;
@@ -209,7 +191,7 @@ $instrumentId = $instrument['id'] ?? null;
       const qty = Math.min(100, Math.max(1, parseInt(getVal('quantity') || '3', 10) || 3));
       let idNoRange = getVal('idNoRange');
       if (!idNoRange && certNo) {
-        idNoRange = qty > 1 ? `${certNo} to ${incrementCertificateNumber(certNo, qty - 1)}` : certNo;
+        idNoRange = qty > 1 ? `${certNo} to ${incrementPrintedCertificateNumber(certNo, qty - 1)}` : certNo;
       }
 
       const rows = [];
@@ -250,11 +232,13 @@ $instrumentId = $instrument['id'] ?? null;
       const pageWidth = doc.internal.pageSize.getWidth();
       const master = (typeof getMasterDetails === 'function') ? getMasterDetails('vernier_caliper') : {};
 
+      doc.certificatePageNumbers = [];
       for (let page = 0; page < pageCount; page++) {
         if (page > 0) doc.addPage();
         const pageRows = rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
           .map(r => [r.sr, r.height, r.round]);
-        const pageCertNo = incrementCertificateNumber(details.certificateNumber || '', page);
+        const pageCertNo = incrementPrintedCertificateNumber(details.certificateNumber || '', page);
+        doc.certificatePageNumbers.push(pageCertNo);
 
         let Yalign = 45;
         doc.setFont('helvetica', 'bold');
