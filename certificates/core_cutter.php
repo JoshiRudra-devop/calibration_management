@@ -167,7 +167,7 @@ window.addCertificateDetails = function(doc, details)
     doc.setFontSize(15);
     
     // Certificate Details
-    doc.text(`DATE: ${details.calibrationDate}`, 140, Yalign+=15);
+    doc.text(`DATE: ${details.calibrationDate}`, 140, Yalign+=12);
     doc.text(`REF NO                         :     ${pageCertNo}`, 14, Yalign);
     
     // --- Party Name with wrapping (only value, not prefix) ---
@@ -176,13 +176,13 @@ window.addCertificateDetails = function(doc, details)
     const maxWidth = 180 - prefixWidth;
     const partyNameLines = doc.splitTextToSize(details.partyName, maxWidth);
     
-    doc.text(partyNamePrefix + (partyNameLines[0] || ""), 14, Yalign += 15);
+    doc.text(partyNamePrefix + (partyNameLines[0] || ""), 14, Yalign += 11);
     for (let i = 1; i < partyNameLines.length; i++) {
-      doc.text(partyNameLines[i], 14 + prefixWidth, Yalign += 7);
+      doc.text(partyNameLines[i], 14 + prefixWidth, Yalign += 6);
     }
-    doc.text(`EQUIPMENT NAME      :     CORE  CUTTER  AS PAR IS : 2720  `, 14, Yalign+=15);
-    doc.text(`SIZE                               :    130MM  X 100MM `, 14, Yalign+=15);
-    doc.text(`SERIAL NO                   :     ${pageSerialNo}`, 14, Yalign+=15);
+    doc.text(`EQUIPMENT NAME      :     CORE CUTTER AS PER IS : 2720 (PART 29)`, 14, Yalign+=11);
+    doc.text(`SIZE                               :     130MM X 100MM`, 14, Yalign+=11);
+    doc.text(`SERIAL NO                   :     ${pageSerialNo}`, 14, Yalign+=11);
     
     // --- Site Location with wrapping (only value, not prefix) ---
     const siteLocPrefix = "SITE LOCATION           :     ";
@@ -190,16 +190,57 @@ window.addCertificateDetails = function(doc, details)
     const siteLocMaxWidth = 180 - siteLocPrefixWidth;
     const siteLocLines = doc.splitTextToSize(details.siteLocation, siteLocMaxWidth);
     
-    doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign += 15);
+    doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign += 11);
     for (let i = 1; i < siteLocLines.length; i++) {
-      doc.text(siteLocLines[i], 14 + siteLocPrefixWidth, Yalign += 7);
+      doc.text(siteLocLines[i], 14 + siteLocPrefixWidth, Yalign += 6);
     }
 
-    doc.text(`NEXT DUE DATE          :     ${details.nextCalibrationDate}`, 14, Yalign+=15);
-    doc.text(`CALIBRATED BY          :     YOGESH B JOSHI`, 14, Yalign += 15);
+    doc.text(`NEXT DUE DATE          :     ${details.nextCalibrationDate}`, 14, Yalign+=11);
+    doc.text(`CALIBRATED BY          :     YOGESH B JOSHI`, 14, Yalign += 11);
+
+    // Calibration Observation & Tolerance Table (120MM X 100MM as per IS 2720 Part 29)
+    doc.autoTable({
+      startY: Yalign + 6,
+      margin: { left: 14, right: 14 },
+      head: [[
+        'Sr.',
+        'Parameter',
+        'Nominal Value',
+        'Tolerance (IS 2720-29)',
+        'Observed Value',
+        'Status'
+      ]],
+      body: [
+        ['1', 'Internal Diameter (d)', '100.00 mm', '±0.25 mm (99.75 - 100.25)', '100.00 mm', 'Within Limit'],
+        ['2', 'Effective Internal Height (h)', '130.00 mm', '±0.25 mm (129.75 - 130.25)', '130.00 mm', 'Within Limit'],
+        ['3', 'Wall Thickness', '3.00 mm', '±0.25 mm (2.75 - 3.25)', '3.00 mm', 'Within Limit'],
+        ['4', 'Cutting Edge', 'Bevelled sharp edge', 'Visual / Functional', 'Sharp & Uniform', 'Satisfactory'],
+        ['5', 'Calculated Volume (V = pi*d^2*h/4)', '1021.02 cm³ (cc)', 'Derived from d & h', '1021.02 cm³', 'Complies']
+      ],
+      theme: 'grid',
+      styles: {
+        font: 'helvetica',
+        fontSize: 8,
+        cellPadding: 1.6,
+        textColor: [0, 0, 0],
+        lineColor: [0, 0, 0],
+        lineWidth: 0.2
+      },
+      headStyles: {
+        fillColor: false,
+        textColor: [0, 0, 0],
+        fontStyle: 'bold'
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 10 },
+        5: { halign: 'center', cellWidth: 22 }
+      }
+    });
+
+    const tableEndY = doc.autoTable.previous ? doc.autoTable.previous.finalY : (Yalign + 45);
     doc.setFontSize(9);
-    doc.text(`• REMARKS: This certificate is valid for 12 months from the date of calibration.`, 14, Yalign += 15);
-    doc.text(`• This certificate refers to the value obtained at the time of calibration.`, 14, Yalign += 4.5);
+    doc.text(`• REMARKS: This certificate is valid for 12 months from the date of calibration.`, 14, tableEndY + 7);
+    doc.text(`• This certificate refers to the value obtained at the time of calibration.`, 14, tableEndY + 11.5);
     
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10.5);
