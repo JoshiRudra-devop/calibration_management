@@ -1279,10 +1279,14 @@ document.addEventListener('DOMContentLoaded', function() {
               throw new Error(result.message || 'Server rejected saving.');
             }
           } catch (error) {
+            hideLoader();
             if (window.frameElement) {
               window.frameElement.dispatchEvent(new CustomEvent('iframeSaveError', { detail: error }));
+            } else if (typeof Loader !== 'undefined') {
+              Loader.error('Save failed: ' + error.message);
+            } else {
+              alert('Save failed: ' + error.message);
             }
-            if (typeof Loader !== 'undefined') Loader.error('Save failed: ' + error.message);
             console.error('Saving failed:', error);
           }
         };
