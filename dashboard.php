@@ -1013,11 +1013,23 @@ async function previewFilteredPDF() {
 
 async function exportCombinedPDF() {
   try {
+    let customFileName = `Combined_Certificates_${new Date().toISOString().slice(0, 10)}.pdf`;
+    if (isGroupTaskMode) {
+      const enteredName = prompt('Enter a file name for the Combined PDF:', customFileName);
+      if (enteredName === null) {
+        return; // User cancelled
+      }
+      const trimmed = enteredName.trim();
+      if (trimmed !== '') {
+        customFileName = trimmed.toLowerCase().endsWith('.pdf') ? trimmed : `${trimmed}.pdf`;
+      }
+    }
+
     showLoader('Building combined PDF file with full letterhead images...');
     const blob = await getCombinedPDFBlob(true);
 
     // Direct download directly to user's device (no Cloudinary upload)
-    const fileName = `Combined_Certificates_${new Date().toISOString().slice(0, 10)}.pdf`;
+    const fileName = customFileName;
     const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.style.display = 'none';
