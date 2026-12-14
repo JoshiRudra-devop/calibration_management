@@ -1046,6 +1046,9 @@ async function prefillForm() {
       if (result.certificate) {
         window._hasExistingPdfUrl = Boolean(result.certificate.pdf_url);
         updateCertificateTimestampsUI(result.certificate.created_at, result.certificate.updated_at);
+        if (result.certificate.party_id && typeof window.setSelectedCompanyForInlineEdit === 'function') {
+          window.setSelectedCompanyForInlineEdit(result.certificate.party_id, result.certificate.party_name);
+        }
       }
       window._savedFormFingerprint = getCertFormFingerprint();
       setTimeout(() => {

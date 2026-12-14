@@ -6,14 +6,16 @@ $pageTitle  = 'Dashboard';
 $activePage = 'dashboard';
 include __DIR__ . '/includes/header.php';
 
+require_once __DIR__ . '/includes/schema.php';
 $db = getDB();
+ensureAdminSchema($db);
 $isAdmin = (($_SESSION['user']['role'] ?? '') === 'admin');
 
 // Fetch all dashboard statistics in 1 consolidated fast query
 $stats = $db->query("
     SELECT 
         (SELECT COUNT(*) FROM certificates) AS totalCerts,
-        (SELECT COUNT(*) FROM parties) AS totalParties,
+        (SELECT COUNT(*) FROM parties WHERE is_merged = 0) AS totalParties,
         (SELECT COUNT(*) FROM instrument_types) AS totalTypes,
         (SELECT COUNT(*) FROM certificates WHERE MONTH(calibration_date) = MONTH(CURDATE()) AND YEAR(calibration_date) = YEAR(CURDATE())) AS thisMonth,
         (SELECT COUNT(*) FROM certificates WHERE next_due_date < CURDATE()) AS overdueCount,
@@ -52,8 +54,8 @@ $topStmt = $db->query("
 ");
 $topInstruments = $topStmt->fetchAll();
 
-// Filter values for dropdowns
-$parties = $db->query("SELECT id, name FROM parties ORDER BY name ASC")->fetchAll();
+// Filter values for dropdowns (active non-merged companies)
+$parties = $db->query("SELECT id, name FROM parties WHERE is_merged = 0 ORDER BY name ASC")->fetchAll();
 $instrumentTypes = $db->query("SELECT id, label, slug FROM instrument_types ORDER BY label ASC")->fetchAll();
 
 // Fetch parties with their site locations for dynamic filtering

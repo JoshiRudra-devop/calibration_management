@@ -7,6 +7,9 @@ ignore/
 # Uploaded files
 uploads/
 
+# Local database backups (never commit to git)
+backups/
+
 # OS generated files
 .DS_Store
 .DS_Store?

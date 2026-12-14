@@ -8,6 +8,7 @@ ini_set('display_errors', '0');
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/schema.php';
 require_once __DIR__ . '/../includes/audit.php';
+require_once __DIR__ . '/../includes/company_service.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Origin: ' . APP_URL);
@@ -44,11 +45,14 @@ if ($action === 'overview') {
             (SELECT COUNT(*) FROM certificate_versions) AS total_versions,
             (SELECT COUNT(*) FROM certificate_versions WHERE event_type = 'before_delete') AS deleted_versions,
             (SELECT COUNT(*) FROM certificate_versions WHERE event_type = 'before_update') AS modified_versions,
-            (SELECT COUNT(*) FROM parties) AS total_parties,
+            (SELECT COUNT(*) FROM parties WHERE is_merged = 0) AS total_parties,
             (SELECT COUNT(*) FROM audit_logs WHERE created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)) AS audit_24h,
             (SELECT COUNT(*) FROM audit_logs WHERE action = 'LOGIN_SUCCESS' AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)) AS logins_24h,
             (SELECT COUNT(DISTINCT ip_address) FROM audit_logs WHERE created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)) AS unique_ips_24h
     ")->fetch(PDO::FETCH_ASSOC);
+
+    $companyStats = getAdminCompanyStats($db);
+    unset($companyStats['flagged_company_ids']);
 
     $recentLogins = $db->query("
         SELECT id, user_id, user_label, ip_address, device_info, location_ref, action, summary, created_at
@@ -67,6 +71,7 @@ if ($action === 'overview') {
 
     jsonResponse(true, 'ok', [
         'stats'         => $stats,
+        'company_stats' => $companyStats,
         'recent_logins' => $recentLogins,
         'recent_logs'   => $recentLogs,
     ]);

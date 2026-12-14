@@ -88,15 +88,61 @@ VALUES
 
 -- ── Parties (customers) ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS parties (
-  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name         VARCHAR(200) NOT NULL,
-  address      TEXT,
-  phone        VARCHAR(20),
-  email        VARCHAR(150),
-  created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name           VARCHAR(200) NOT NULL,
+  address        TEXT,
+  phone          VARCHAR(30),
+  email          VARCHAR(254),
+  gst_no         VARCHAR(15) NULL DEFAULT NULL,
+  is_merged      TINYINT(1) NOT NULL DEFAULT 0,
+  merged_into_id INT UNSIGNED NULL DEFAULT NULL,
+  merged_at      DATETIME NULL DEFAULT NULL,
+  merged_by      INT UNSIGNED NULL DEFAULT NULL,
+  created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FULLTEXT KEY ft_name (name),
-  INDEX idx_party_name (name)
+  INDEX idx_party_name (name),
+  INDEX idx_parties_active_name (is_merged, name(100)),
+  INDEX idx_parties_gst (gst_no),
+  INDEX idx_parties_email (email(100)),
+  INDEX idx_parties_phone (phone),
+  INDEX idx_parties_merged_into (merged_into_id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS company_duplicate_decisions (
+  id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  company_a_id   INT UNSIGNED NOT NULL,
+  company_b_id   INT UNSIGNED NOT NULL,
+  status         ENUM('ignored', 'kept_separate') NOT NULL,
+  confidence     VARCHAR(20) NULL DEFAULT NULL,
+  reason         VARCHAR(255) NULL DEFAULT NULL,
+  pair_signature CHAR(64) NOT NULL,
+  decided_by     INT UNSIGNED NULL DEFAULT NULL,
+  decided_at     DATETIME NOT NULL,
+  UNIQUE KEY uk_dup_pair (company_a_id, company_b_id),
+  INDEX idx_dup_status (status),
+  INDEX idx_dup_decided_at (decided_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE IF NOT EXISTS company_merge_history (
+  id                        BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  source_company_id         INT UNSIGNED NOT NULL,
+  source_company_name       VARCHAR(200) NOT NULL,
+  target_company_id         INT UNSIGNED NOT NULL,
+  target_company_name       VARCHAR(200) NOT NULL,
+  source_snapshot_json      LONGTEXT NOT NULL,
+  target_before_json        LONGTEXT NOT NULL,
+  target_after_json         LONGTEXT NOT NULL,
+  moved_certificates_count  INT UNSIGNED NOT NULL DEFAULT 0,
+  gst_conflict_acknowledged TINYINT(1) NOT NULL DEFAULT 0,
+  merged_by                 INT UNSIGNED NULL DEFAULT NULL,
+  merged_by_label           VARCHAR(180) NULL DEFAULT NULL,
+  ip_address                VARCHAR(45) NOT NULL,
+  created_at                DATETIME NOT NULL,
+  INDEX idx_cmh_source (source_company_id),
+  INDEX idx_cmh_target (target_company_id),
+  INDEX idx_cmh_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- ── Certificate counter ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS certificate_counter (

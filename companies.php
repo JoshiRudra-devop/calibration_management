@@ -6,21 +6,24 @@ $pageTitle  = 'All Companies – Calibration Management System';
 $activePage = 'companies';
 include __DIR__ . '/includes/header.php';
 
+require_once __DIR__ . '/includes/schema.php';
 $db = getDB();
+ensureAdminSchema($db);
 
 // ── Server-Side Pagination ──────────────────────────────────
 $perPage     = 25;
 $currentPage = max(1, (int) ($_GET['page'] ?? 1));
 $offset      = ($currentPage - 1) * $perPage;
 
-$totalRows  = (int) $db->query("SELECT COUNT(*) FROM parties")->fetchColumn();
+$totalRows  = (int) $db->query("SELECT COUNT(*) FROM parties WHERE is_merged = 0")->fetchColumn();
 $totalPages = (int) ceil($totalRows / $perPage);
 
-// Fetch parties for current page
+// Fetch active (non-merged) parties for current page
 $stmtParties = $db->prepare("
     SELECT p.id, p.name, p.phone, p.email, COUNT(c.id) AS cert_count 
     FROM parties p 
     LEFT JOIN certificates c ON p.id = c.party_id 
+    WHERE p.is_merged = 0
     GROUP BY p.id 
     ORDER BY p.name ASC
     LIMIT ? OFFSET ?

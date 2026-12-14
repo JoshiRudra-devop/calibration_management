@@ -88,16 +88,16 @@ function ensureAdminSchema(PDO $db): void {
     ensureInstrumentTypesSeeded($db);
 
     static $done = false;
-    if ($done || !empty($_SESSION['_schema_v5_done'])) {
+    if ($done || !empty($_SESSION['_schema_v6_done'])) {
         $done = true;
         return;
     }
 
-    $markerFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_schema_v5_' . md5(DB_HOST . '_' . DB_NAME) . '.lock';
+    $markerFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'shreeji_schema_v6_' . md5(DB_HOST . '_' . DB_NAME) . '.lock';
     if (@file_exists($markerFile)) {
         $done = true;
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_schema_v5_done'] = true;
+            $_SESSION['_schema_v6_done'] = true;
         }
         return;
     }
@@ -206,9 +206,101 @@ function ensureAdminSchema(PDO $db): void {
             ) ENGINE=InnoDB
         ");
 
+        // 4. Company management columns on `parties` & duplicate/merge tracking tables
+        $partyCols = $db->query("SHOW COLUMNS FROM parties")->fetchAll(PDO::FETCH_ASSOC);
+        $partyColMap = [];
+        foreach ($partyCols as $pc) {
+            $partyColMap[$pc['Field']] = $pc['Type'];
+        }
+        $partyAlters = [];
+        if (isset($partyColMap['phone']) && stripos((string)$partyColMap['phone'], 'varchar(20)') !== false) {
+            $partyAlters[] = "MODIFY COLUMN phone VARCHAR(30) NULL DEFAULT NULL";
+        }
+        if (isset($partyColMap['email']) && stripos((string)$partyColMap['email'], 'varchar(150)') !== false) {
+            $partyAlters[] = "MODIFY COLUMN email VARCHAR(254) NULL DEFAULT NULL";
+        }
+        if (!isset($partyColMap['gst_no'])) {
+            $partyAlters[] = "ADD COLUMN gst_no VARCHAR(15) NULL DEFAULT NULL AFTER email";
+        }
+        if (!isset($partyColMap['is_merged'])) {
+            $partyAlters[] = "ADD COLUMN is_merged TINYINT(1) NOT NULL DEFAULT 0 AFTER gst_no";
+        }
+        if (!isset($partyColMap['merged_into_id'])) {
+            $partyAlters[] = "ADD COLUMN merged_into_id INT UNSIGNED NULL DEFAULT NULL AFTER is_merged";
+        }
+        if (!isset($partyColMap['merged_at'])) {
+            $partyAlters[] = "ADD COLUMN merged_at DATETIME NULL DEFAULT NULL AFTER merged_into_id";
+        }
+        if (!isset($partyColMap['merged_by'])) {
+            $partyAlters[] = "ADD COLUMN merged_by INT UNSIGNED NULL DEFAULT NULL AFTER merged_at";
+        }
+        if (!isset($partyColMap['updated_at'])) {
+            $partyAlters[] = "ADD COLUMN updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at";
+        }
+        if (!empty($partyAlters)) {
+            $db->exec("ALTER TABLE parties " . implode(', ', $partyAlters));
+        }
+
+        $partyIdxNames = $db->query("SHOW INDEX FROM parties")->fetchAll(PDO::FETCH_COLUMN, 2);
+        $partyIdxDefs = [
+            'idx_parties_active_name' => "CREATE INDEX idx_parties_active_name ON parties (is_merged, name(100))",
+            'idx_parties_gst'         => "CREATE INDEX idx_parties_gst ON parties (gst_no)",
+            'idx_parties_email'       => "CREATE INDEX idx_parties_email ON parties (email(100))",
+            'idx_parties_phone'       => "CREATE INDEX idx_parties_phone ON parties (phone)",
+            'idx_parties_merged_into' => "CREATE INDEX idx_parties_merged_into ON parties (merged_into_id)",
+        ];
+        foreach ($partyIdxDefs as $idxName => $idxSql) {
+            if (!in_array($idxName, $partyIdxNames, true)) {
+                try {
+                    $db->exec($idxSql);
+                } catch (Throwable $idxEx) {
+                    error_log("Index creation skipped ({$idxName}): " . $idxEx->getMessage());
+                }
+            }
+        }
+
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS company_duplicate_decisions (
+              id             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              company_a_id   INT UNSIGNED NOT NULL,
+              company_b_id   INT UNSIGNED NOT NULL,
+              status         ENUM('ignored', 'kept_separate') NOT NULL,
+              confidence     VARCHAR(20) NULL DEFAULT NULL,
+              reason         VARCHAR(255) NULL DEFAULT NULL,
+              pair_signature CHAR(64) NOT NULL,
+              decided_by     INT UNSIGNED NULL DEFAULT NULL,
+              decided_at     DATETIME NOT NULL,
+              UNIQUE KEY uk_dup_pair (company_a_id, company_b_id),
+              INDEX idx_dup_status (status),
+              INDEX idx_dup_decided_at (decided_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+        ");
+
+        $db->exec("
+            CREATE TABLE IF NOT EXISTS company_merge_history (
+              id                        BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              source_company_id         INT UNSIGNED NOT NULL,
+              source_company_name       VARCHAR(200) NOT NULL,
+              target_company_id         INT UNSIGNED NOT NULL,
+              target_company_name       VARCHAR(200) NOT NULL,
+              source_snapshot_json      LONGTEXT NOT NULL,
+              target_before_json        LONGTEXT NOT NULL,
+              target_after_json         LONGTEXT NOT NULL,
+              moved_certificates_count  INT UNSIGNED NOT NULL DEFAULT 0,
+              gst_conflict_acknowledged TINYINT(1) NOT NULL DEFAULT 0,
+              merged_by                 INT UNSIGNED NULL DEFAULT NULL,
+              merged_by_label           VARCHAR(180) NULL DEFAULT NULL,
+              ip_address                VARCHAR(45) NOT NULL,
+              created_at                DATETIME NOT NULL,
+              INDEX idx_cmh_source (source_company_id),
+              INDEX idx_cmh_target (target_company_id),
+              INDEX idx_cmh_created (created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+        ");
+
         @file_put_contents($markerFile, date('c'));
         if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['_schema_v5_done'] = true;
+            $_SESSION['_schema_v6_done'] = true;
         }
         $done = true;
     } catch (Throwable $e) {

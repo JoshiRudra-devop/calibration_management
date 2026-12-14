@@ -1,9 +1,12 @@
 <?php
 // ============================================================
-//  API: Get Parties Autocomplete (Trial)
+//  API: Get Active Parties Autocomplete
 //  GET /api/get_parties_try.php
+//  Preserves existing autocomplete shape + returns active company id
+//  (strictly excludes merged records & admin duplicate metadata).
 // ============================================================
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/schema.php';
 requireLogin();
 
 // Rate limit — 120 requests/IP/min prevents bulk enumeration / scraping
@@ -13,31 +16,52 @@ header('Content-Type: application/json');
 header('Cache-Control: private, max-age=60');
 
 $db = getDB();
+ensureAdminSchema($db);
 
 try {
-    $search = trim($_GET['q'] ?? '');
-    if (!empty($search)) {
+    $search = trim((string)($_GET['q'] ?? ''));
+    if ($search !== '') {
         $searchLike = '%' . $search . '%';
         $sql = "
-            SELECT party_name AS name, site_location FROM (
-                SELECT DISTINCT party_name, site_location FROM certificates WHERE party_name LIKE ?
-                UNION
-                SELECT DISTINCT name AS party_name, address AS site_location FROM parties WHERE name LIKE ?
-            ) AS combined ORDER BY name ASC LIMIT 50";
+            SELECT p.id, p.name, COALESCE(NULLIF(c.site_location, ''), p.address, '') AS site_location
+            FROM parties p
+            LEFT JOIN (
+                SELECT DISTINCT party_id, site_location
+                FROM certificates
+                WHERE party_id IS NOT NULL AND site_location IS NOT NULL AND site_location != ''
+            ) c ON c.party_id = p.id
+            WHERE p.is_merged = 0 AND p.name != '' AND p.name LIKE ?
+            ORDER BY p.name ASC, site_location ASC
+            LIMIT 60
+        ";
         $stmt = $db->prepare($sql);
-        $stmt->execute([$searchLike, $searchLike]);
+        $stmt->execute([$searchLike]);
     } else {
         $sql = "
-            SELECT party_name AS name, site_location FROM (
-                SELECT DISTINCT party_name, site_location FROM certificates WHERE party_name != ''
-                UNION
-                SELECT DISTINCT name AS party_name, address AS site_location FROM parties WHERE name != ''
-            ) AS combined ORDER BY name ASC LIMIT 100";
+            SELECT p.id, p.name, COALESCE(NULLIF(c.site_location, ''), p.address, '') AS site_location
+            FROM parties p
+            LEFT JOIN (
+                SELECT DISTINCT party_id, site_location
+                FROM certificates
+                WHERE party_id IS NOT NULL AND site_location IS NOT NULL AND site_location != ''
+            ) c ON c.party_id = p.id
+            WHERE p.is_merged = 0 AND p.name != ''
+            ORDER BY p.name ASC, site_location ASC
+            LIMIT 250
+        ";
         $stmt = $db->query($sql);
     }
-    
-    $result = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    jsonResponse(true, 'Parties retrieved successfully', ['parties' => $result]);
+
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rows as &$r) {
+        $r['id'] = (int)$r['id'];
+        // Decode legacy HTML entities stored in older party names so display & matching stay clean
+        $r['name'] = html_entity_decode((string)$r['name'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $r['site_location'] = html_entity_decode((string)$r['site_location'], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+    unset($r);
+
+    jsonResponse(true, 'Parties retrieved successfully', ['parties' => $rows]);
 } catch (Exception $e) {
     error_log('get_parties_try error: ' . $e->getMessage());
     jsonResponse(false, 'Database error. Please contact support.', [], 500);

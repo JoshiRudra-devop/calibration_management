@@ -180,6 +180,333 @@ $expiringMasters = isFullyAuthenticated() ? checkMasterInstrumentsExpiration(60)
         if (window.SHREEJI_DEBUG) console.error('Failed to load companies autocomplete:', err);
       }
 
+      // ── Inline Company Edit Button & Modal (Top-Level Pages Only) ──
+      const isEmbeddedView = window.location.search.includes('embed=true') || window.self !== window.top;
+      let selectedCompanyId = 0;
+      let selectedCompanyName = '';
+      let inlineEditBtn = null;
+
+      function findCompanyByName(rawVal) {
+        const needle = String(rawVal || '').trim().toLowerCase();
+        if (!needle) return null;
+        return companiesList.find(c => String(c.name || '').trim().toLowerCase() === needle && Number(c.id) > 0) || null;
+      }
+
+      function syncInlineEditButtonState() {
+        if (!inlineEditBtn) return;
+        const currentVal = String(nameInput.value || '').trim().toLowerCase();
+        if (selectedCompanyId > 0 && selectedCompanyName.trim().toLowerCase() === currentVal) {
+          inlineEditBtn.disabled = false;
+          inlineEditBtn.setAttribute('aria-disabled', 'false');
+          return;
+        }
+        const matched = findCompanyByName(nameInput.value);
+        if (matched) {
+          selectedCompanyId = Number(matched.id);
+          selectedCompanyName = matched.name;
+          inlineEditBtn.disabled = false;
+          inlineEditBtn.setAttribute('aria-disabled', 'false');
+        } else {
+          selectedCompanyId = 0;
+          selectedCompanyName = '';
+          inlineEditBtn.disabled = true;
+          inlineEditBtn.setAttribute('aria-disabled', 'true');
+        }
+      }
+
+      window.setSelectedCompanyForInlineEdit = function(id, name) {
+        const numId = Number(id) || 0;
+        if (numId > 0) {
+          selectedCompanyId = numId;
+          selectedCompanyName = String(name || nameInput.value || '');
+        }
+        syncInlineEditButtonState();
+      };
+
+      function isValidClientGstin(gst) {
+        const g = String(gst || '').trim().toUpperCase();
+        if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(g)) return false;
+        const sc = parseInt(g.slice(0, 2), 10);
+        if (sc < 1 || (sc > 38 && sc !== 97 && sc !== 99)) return false;
+        const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        let sum = 0;
+        for (let i = 0; i < 14; i++) {
+          const cp = chars.indexOf(g[i]);
+          if (cp < 0) return false;
+          const prod = cp * (i % 2 === 0 ? 1 : 2);
+          sum += Math.floor(prod / 36) + (prod % 36);
+        }
+        const checkCp = (36 - (sum % 36)) % 36;
+        return g[14] === chars[checkCp];
+      }
+
+      if (!isEmbeddedView) {
+        const inlineStyle = document.createElement('style');
+        inlineStyle.textContent = `
+          .company-input-action-row { display: flex; align-items: stretch; gap: 0.45rem; width: 100%; }
+          .company-input-action-row > .autocomplete-wrapper { flex: 1 1 auto; min-width: 0; }
+          .inline-company-edit-btn {
+            flex: 0 0 auto; width: 42px; min-height: 40px; border: 1.5px solid #00796b; border-radius: 6px;
+            background: #e6f4f1; color: #00695c; cursor: pointer; display: inline-flex; align-items: center;
+            justify-content: center; font-size: 0.9rem; transition: all 0.15s ease;
+          }
+          .inline-company-edit-btn:hover:not(:disabled) { background: #00796b; color: #ffffff; }
+          .inline-company-edit-btn:disabled {
+            background: #f1f5f9; border-color: #cbd5e1; color: #94a3b8; cursor: not-allowed; opacity: 0.7;
+          }
+          .ice-modal-bg {
+            display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 98000;
+            align-items: center; justify-content: center; padding: 1rem; backdrop-filter: blur(2px);
+          }
+          .ice-modal-bg.open { display: flex; }
+          .ice-modal {
+            background: #ffffff; width: 100%; max-width: 470px; border-radius: 12px; border: 1.5px solid #cbd5e1;
+            box-shadow: 0 20px 45px rgba(0,0,0,0.22); overflow: hidden;
+          }
+          .ice-modal-head {
+            background: #00796b; color: #ffffff; padding: 0.9rem 1.15rem; display: flex;
+            align-items: center; justify-content: space-between; gap: 0.5rem;
+          }
+          .ice-modal-head h4 { margin: 0; font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; color: #fff; }
+          .ice-modal-close {
+            background: rgba(255,255,255,0.18); border: none; color: #fff; width: 28px; height: 28px;
+            border-radius: 6px; cursor: pointer; font-size: 1rem; display: inline-flex; align-items: center; justify-content: center;
+          }
+          .ice-modal-body { padding: 1.15rem; }
+          .ice-field { margin-bottom: 0.85rem; }
+          .ice-field label { display: block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #334155; margin-bottom: 0.35rem; }
+          .ice-field input {
+            width: 100%; box-sizing: border-box; padding: 0.65rem 0.75rem; border: 1.5px solid #cbd5e1;
+            border-radius: 6px; font-size: 0.95rem; color: #1e293b; background: #fff;
+          }
+          .ice-field input:focus { outline: none; border-color: #00796b; box-shadow: 0 0 0 3px rgba(0,121,107,0.1); }
+          .ice-err {
+            display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+            padding: 0.6rem 0.75rem; border-radius: 6px; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.85rem;
+          }
+          .ice-modal-foot { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
+          .ice-btn {
+            padding: 0.6rem 1.05rem; border-radius: 6px; font-size: 0.88rem; font-weight: 700; cursor: pointer; border: none;
+          }
+          .ice-btn-cancel { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
+          .ice-btn-save { background: #00796b; color: #ffffff; }
+          .ice-btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
+        `;
+        document.head.appendChild(inlineStyle);
+
+        const actionRow = document.createElement('div');
+        actionRow.className = 'company-input-action-row';
+        wrapper.parentNode.insertBefore(actionRow, wrapper);
+        actionRow.appendChild(wrapper);
+
+        inlineEditBtn = document.createElement('button');
+        inlineEditBtn.type = 'button';
+        inlineEditBtn.id = 'inlineCompanyEditBtn';
+        inlineEditBtn.className = 'inline-company-edit-btn';
+        inlineEditBtn.title = 'Edit Company Details';
+        inlineEditBtn.setAttribute('aria-label', 'Edit Company Details');
+        inlineEditBtn.disabled = true;
+        inlineEditBtn.innerHTML = '<i class="fas fa-pen"></i>';
+        actionRow.appendChild(inlineEditBtn);
+
+        const modalBg = document.createElement('div');
+        modalBg.id = 'inlineCompanyEditModal';
+        modalBg.className = 'ice-modal-bg';
+        modalBg.innerHTML = `
+          <div class="ice-modal" role="dialog" aria-modal="true" aria-labelledby="iceModalTitle">
+            <div class="ice-modal-head">
+              <h4 id="iceModalTitle"><i class="fas fa-pen"></i> Edit Company Details</h4>
+              <button type="button" class="ice-modal-close" id="iceCloseX" aria-label="Close">&times;</button>
+            </div>
+            <div class="ice-modal-body">
+              <div class="ice-err" id="iceErrorBox"></div>
+              <form id="inlineCompanyEditForm" novalidate>
+                <input type="hidden" id="iceCompanyId" value="0">
+                <div class="ice-field">
+                  <label for="iceName">Company Name *</label>
+                  <input type="text" id="iceName" maxlength="200" required>
+                </div>
+                <div class="ice-field">
+                  <label for="iceEmail">Email Address</label>
+                  <input type="email" id="iceEmail" maxlength="254" placeholder="Optional">
+                </div>
+                <div class="ice-field">
+                  <label for="iceContact">Contact Number</label>
+                  <input type="text" id="iceContact" maxlength="30" placeholder="Optional (e.g., +91 98765 43210)">
+                </div>
+                <div class="ice-field">
+                  <label for="iceGst">GST Number</label>
+                  <input type="text" id="iceGst" maxlength="15" placeholder="Optional (15-character GSTIN)" style="text-transform:uppercase;">
+                </div>
+                <div class="ice-modal-foot">
+                  <button type="button" class="ice-btn ice-btn-cancel" id="iceCancelBtn">Cancel</button>
+                  <button type="submit" class="ice-btn ice-btn-save" id="iceSaveBtn">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modalBg);
+
+        const iceErr = document.getElementById('iceErrorBox');
+        const iceId = document.getElementById('iceCompanyId');
+        const iceName = document.getElementById('iceName');
+        const iceEmail = document.getElementById('iceEmail');
+        const iceContact = document.getElementById('iceContact');
+        const iceGst = document.getElementById('iceGst');
+        const iceSaveBtn = document.getElementById('iceSaveBtn');
+        const iceForm = document.getElementById('inlineCompanyEditForm');
+
+        iceGst.addEventListener('input', () => {
+          iceGst.value = iceGst.value.toUpperCase().replace(/\s+/g, '');
+        });
+
+        function closeInlineEditModal() {
+          modalBg.classList.remove('open');
+          iceErr.style.display = 'none';
+        }
+        document.getElementById('iceCloseX').addEventListener('click', closeInlineEditModal);
+        document.getElementById('iceCancelBtn').addEventListener('click', closeInlineEditModal);
+        modalBg.addEventListener('click', (e) => {
+          if (e.target === modalBg) closeInlineEditModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && modalBg.classList.contains('open')) closeInlineEditModal();
+        });
+
+        inlineEditBtn.addEventListener('click', async () => {
+          if (!selectedCompanyId) return;
+          iceErr.style.display = 'none';
+          inlineEditBtn.disabled = true;
+          try {
+            const res = await fetch(SHREEJI_CONFIG.apiBase + '/company_inline.php?id=' + encodeURIComponent(selectedCompanyId), {
+              headers: { 'Accept': 'application/json' }
+            });
+            const data = await res.json();
+            if (!data.success || !data.company) {
+              throw new Error(data.message || 'Could not load company details.');
+            }
+            iceId.value = data.company.id;
+            iceName.value = data.company.name || '';
+            iceEmail.value = data.company.email || '';
+            iceContact.value = data.company.contact_no || '';
+            iceGst.value = (data.company.gst_no || '').toUpperCase();
+            modalBg.classList.add('open');
+            iceName.focus();
+          } catch (err) {
+            if (typeof Toast !== 'undefined') Toast.error(err.message || 'Could not load company details.');
+            else alert(err.message || 'Could not load company details.');
+          } finally {
+            syncInlineEditButtonState();
+          }
+        });
+
+        let _isSavingInline = false;
+        iceForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (_isSavingInline) return;
+          iceErr.style.display = 'none';
+
+          const nameVal = iceName.value.trim();
+          const emailVal = iceEmail.value.trim();
+          const contactVal = iceContact.value.trim();
+          const gstVal = iceGst.value.trim().toUpperCase();
+
+          if (!nameVal) {
+            iceErr.textContent = 'Company Name is required.';
+            iceErr.style.display = 'block';
+            iceName.focus();
+            return;
+          }
+          if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+            iceErr.textContent = 'Please enter a valid email address.';
+            iceErr.style.display = 'block';
+            iceEmail.focus();
+            return;
+          }
+          if (contactVal) {
+            const digits = contactVal.replace(/\D+/g, '');
+            if (!/^[+]?[0-9][0-9\s\-().]{4,29}$/.test(contactVal) || digits.length < 7 || digits.length > 15) {
+              iceErr.textContent = 'Contact number must contain 7–15 digits (optional +, spaces, hyphens).';
+              iceErr.style.display = 'block';
+              iceContact.focus();
+              return;
+            }
+          }
+          if (gstVal && !isValidClientGstin(gstVal)) {
+            iceErr.textContent = 'Please enter a valid 15-character Indian GSTIN.';
+            iceErr.style.display = 'block';
+            iceGst.focus();
+            return;
+          }
+
+          _isSavingInline = true;
+          iceSaveBtn.disabled = true;
+          iceSaveBtn.textContent = 'Saving...';
+
+          try {
+            const res = await fetch(SHREEJI_CONFIG.apiBase + '/company_inline.php', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': SHREEJI_CONFIG.csrfToken
+              },
+              body: JSON.stringify({
+                id: Number(iceId.value),
+                name: nameVal,
+                email: emailVal,
+                contact_no: contactVal,
+                gst_no: gstVal,
+                csrf_token: SHREEJI_CONFIG.csrfToken
+              })
+            });
+            const data = await res.json();
+            if (!data.success || !data.company) {
+              iceErr.textContent = data.message || 'Could not update company details.';
+              iceErr.style.display = 'block';
+              return;
+            }
+
+            const updated = data.company;
+            const prevId = Number(updated.id);
+            let matchedInCache = false;
+            companiesList.forEach(item => {
+              if (Number(item.id) === prevId) {
+                item.name = updated.name;
+                matchedInCache = true;
+              }
+            });
+            if (!matchedInCache) {
+              companiesList.push({ id: prevId, name: updated.name, site_location: updated.address || '' });
+            }
+            selectedCompanyId = prevId;
+            selectedCompanyName = updated.name;
+
+            // Update only the company name field & propagate to iframes without altering other form state
+            if (nameInput.value !== updated.name) {
+              nameInput.value = updated.name;
+              _ignoreNextInput = true;
+              nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+              nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            syncInlineEditButtonState();
+            closeInlineEditModal();
+
+            if (typeof Toast !== 'undefined') Toast.success(data.message || 'Company details updated successfully.');
+          } catch (err) {
+            iceErr.textContent = err.message || 'Network error while updating company details.';
+            iceErr.style.display = 'block';
+          } finally {
+            _isSavingInline = false;
+            iceSaveBtn.disabled = false;
+            iceSaveBtn.textContent = 'Save Changes';
+          }
+        });
+
+        syncInlineEditButtonState();
+      }
+
       let _ignoreNextInput = false;
 
       const renderDropdown = function() {
@@ -229,6 +556,9 @@ $expiringMasters = isFullyAuthenticated() ? checkMasterInstrumentsExpiration(60)
             e.preventDefault(); // Prevent input from losing focus immediately
             nameInput.value = item.name;
             if (locInput) locInput.value = item.site_location || '';
+            selectedCompanyId = Number(item.id) || 0;
+            selectedCompanyName = item.name || '';
+            syncInlineEditButtonState();
             dropdown.classList.remove('active');
             nameInput.blur(); // Force keyboard to hide on mobile
             
@@ -249,8 +579,10 @@ $expiringMasters = isFullyAuthenticated() ? checkMasterInstrumentsExpiration(60)
       nameInput.addEventListener('input', () => {
         if (_ignoreNextInput) {
           _ignoreNextInput = false;
+          syncInlineEditButtonState();
           return;
         }
+        syncInlineEditButtonState();
         clearTimeout(_acDebounce);
         _acDebounce = setTimeout(renderDropdown, 280);
       });
@@ -516,6 +848,9 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
           <a href="<?= APP_URL ?>/admin.php" class="top-brand-header__link" style="margin-right: 1.25rem; color: #fef08a !important; font-weight: 700;">
             <i class="fas fa-shield-alt"></i> Admin Panel
           </a>
+          <a href="<?= APP_URL ?>/admin_companies.php" class="top-brand-header__link" style="margin-right: 1.25rem; color: #fef08a !important; font-weight: 700;">
+            <i class="fas fa-building"></i> Companies
+          </a>
         <?php endif; ?>
         <a href="<?= APP_URL ?>/master_instruments_manager.php" class="top-brand-header__link" style="margin-right: 1.25rem;">
           <i class="fas fa-tools"></i> Master Instruments
@@ -555,6 +890,9 @@ $isEmbed = isset($_GET['embed']) && $_GET['embed'] === 'true';
         <?php if (($_SESSION['user']['role'] ?? '') === 'admin'): ?>
           <a href="<?= APP_URL ?>/admin.php" class="mobile-nav-drawer__link <?= ($activePage === 'admin') ? 'active' : '' ?>" style="color: #fef08a !important;">
             <i class="fas fa-shield-alt"></i> Admin Panel
+          </a>
+          <a href="<?= APP_URL ?>/admin_companies.php" class="mobile-nav-drawer__link <?= ($activePage === 'admin_companies') ? 'active' : '' ?>" style="color: #fef08a !important;">
+            <i class="fas fa-building"></i> Companies
           </a>
         <?php endif; ?>
         <a href="<?= APP_URL ?>/master_instruments_manager.php" class="mobile-nav-drawer__link <?= ($activePage === 'master_instruments') ? 'active' : '' ?>">

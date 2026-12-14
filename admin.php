@@ -134,6 +134,7 @@ $adminIp = getClientIp();
 
     <div class="adm-tabs" id="adminTabs">
       <button class="adm-tab active" data-tab="overview"><i class="fas fa-tachometer-alt"></i> Overview &amp; Logins</button>
+      <a href="<?= APP_URL ?>/admin_companies.php" class="adm-tab" style="text-decoration:none;"><i class="fas fa-building"></i> Companies</a>
       <button class="adm-tab" data-tab="audit"><i class="fas fa-clipboard-list"></i> Activity Logs</button>
       <button class="adm-tab" data-tab="versions"><i class="fas fa-history"></i> Versions &amp; Rollback</button>
       <button class="adm-tab" data-tab="certificates"><i class="fas fa-certificate"></i> Certificates</button>
@@ -144,6 +145,14 @@ $adminIp = getClientIp();
     <!-- 1. OVERVIEW -->
     <section class="adm-panel active" id="tab-overview">
       <div class="adm-kpis" id="kpiGrid"></div>
+
+      <div class="adm-card" style="padding: 1rem 1.25rem;">
+        <div class="adm-card-head" style="margin-bottom:0.85rem;">
+          <h3><i class="fas fa-building"></i> Company Registry Overview</h3>
+          <a href="<?= APP_URL ?>/admin_companies.php" class="adm-btn adm-btn-primary"><i class="fas fa-arrow-right"></i> Manage Companies</a>
+        </div>
+        <div class="adm-kpis" id="companyKpiGrid" style="margin-bottom:0;"></div>
+      </div>
 
       <div class="adm-card">
         <div class="adm-card-head">
@@ -435,6 +444,7 @@ async function loadOverview() {
   const data = await apiGet({ action: 'overview' });
   if (!data.success) return;
   const s = data.stats || {};
+  const cs = data.company_stats || {};
   document.getElementById('kpiGrid').innerHTML = [
     { val: s.total_certs, lbl: 'Total Certificates' },
     { val: s.overdue_certs, lbl: 'Overdue Certs', warn: Number(s.overdue_certs) > 0 },
@@ -449,6 +459,21 @@ async function loadOverview() {
       '<div class="adm-kpi-val" style="' + (k.warn ? 'color:var(--danger);' : '') + '">' + esc(k.val ?? 0) + '</div>' +
       '<div class="adm-kpi-lbl">' + esc(k.lbl) + '</div>' +
     '</div>'
+  ).join('');
+
+  const compUrl = SHREEJI_CONFIG.appUrl + '/admin_companies.php';
+  document.getElementById('companyKpiGrid').innerHTML = [
+    { val: cs.total_companies, lbl: 'Total Registered Companies', href: compUrl + '?filter=all' },
+    { val: cs.potential_duplicate_companies, lbl: 'Potential Duplicate Companies', sub: (cs.potential_duplicate_pairs || 0) + ' unresolved pair(s)', warn: Number(cs.potential_duplicate_companies) > 0, href: compUrl + '?tab=duplicates' },
+    { val: cs.incomplete_contact, lbl: 'Incomplete Contact Info', href: compUrl + '?filter=incomplete_contact' },
+    { val: cs.with_gst, lbl: 'Companies With GST', href: compUrl + '?filter=with_gst' },
+    { val: cs.without_gst, lbl: 'Companies Without GST', href: compUrl + '?filter=without_gst' },
+  ].map(k =>
+    '<a href="' + k.href + '" class="adm-kpi" style="text-decoration:none;display:block;transition:transform 0.15s,border-color 0.15s;" onmouseover="this.style.borderColor=\'var(--primary)\'" onmouseout="this.style.borderColor=\'var(--border)\'">' +
+      '<div class="adm-kpi-val" style="' + (k.warn ? 'color:#b45309;' : '') + '">' + esc(k.val ?? 0) + '</div>' +
+      '<div class="adm-kpi-lbl">' + esc(k.lbl) + '</div>' +
+      (k.sub ? '<div style="font-size:11px;color:#b45309;margin-top:0.2rem;font-weight:600;">' + esc(k.sub) + '</div>' : '') +
+    '</a>'
   ).join('');
 
   document.getElementById('recentLoginsBody').innerHTML = (data.recent_logins || []).map(l =>
@@ -746,7 +771,15 @@ function renderPager(elId, total, page, limit, fnName) {
     '</div>';
 }
 
-document.addEventListener('DOMContentLoaded', loadOverview);
+document.addEventListener('DOMContentLoaded', () => {
+  const hash = (window.location.hash || '').replace('#', '');
+  const validTabs = ['overview', 'audit', 'versions', 'certificates', 'users', 'backup'];
+  if (hash && validTabs.includes(hash) && hash !== 'overview') {
+    switchTab(hash);
+  } else {
+    loadOverview();
+  }
+});
 </script>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>

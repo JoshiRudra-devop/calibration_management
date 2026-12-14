@@ -136,18 +136,19 @@ if (!$hasNumberedPages && !empty($data['cert_number'])) {
     $certNumber = clean($data['cert_number']);
 }
 
-// ── Resolve party_id ─────────────────────────────────────────
+// ── Resolve party_id (active non-merged companies only) ──────
 $partyName = clean($data['party_name']);
+$partyNameDecoded = trim(strip_tags(html_entity_decode((string)$data['party_name'], ENT_QUOTES | ENT_HTML5, 'UTF-8')));
 $partyId   = null;
 
-$stmt = $db->prepare("SELECT id FROM parties WHERE LOWER(name) = LOWER(?) LIMIT 1");
-$stmt->execute([$partyName]);
+$stmt = $db->prepare("SELECT id FROM parties WHERE is_merged = 0 AND (LOWER(name) = LOWER(?) OR LOWER(name) = LOWER(?)) LIMIT 1");
+$stmt->execute([$partyName, $partyNameDecoded]);
 $party = $stmt->fetch();
 if ($party) {
-    $partyId = $party['id'];
+    $partyId = (int)$party['id'];
 } else {
     $db->prepare("INSERT INTO parties (name, address, phone) VALUES (?,?,?)")
-       ->execute([$partyName, clean($data['site_location'] ?? ''), '']);
+       ->execute([$partyNameDecoded !== '' ? $partyNameDecoded : $partyName, clean($data['site_location'] ?? ''), '']);
     $partyId = (int) $db->lastInsertId();
 }
 
