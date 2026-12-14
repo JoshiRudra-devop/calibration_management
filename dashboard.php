@@ -351,6 +351,15 @@ $certs = $stmt->fetchAll();
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+          <button type="button" id="groupTaskToggleBtn" onclick="toggleGroupTaskMode()" class="filtered-btn" style="border-color: #0d9488; color: #0d9488;" title="Select specific certificates for Combined PDF / Group Task">
+            ☑️ Group Task
+          </button>
+          <span id="groupTaskCountBadge" style="display: none; font-size: 0.82rem; color: #0f766e; background: #ccfbf1; padding: 0.2rem 0.55rem; border-radius: 4px; font-weight: 700;">
+            0 Selected
+          </span>
+        </div>
+
+        <div id="filteredOpsButtons" style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
           <button type="button" onclick="previewFilteredPDF()" class="filtered-btn" title="Preview Combined PDF of Filtered Records">
             📋 Preview Certificate
           </button>
@@ -374,6 +383,9 @@ $certs = $stmt->fetchAll();
         <table style="width: 100%; border-collapse: collapse;">
           <thead>
             <tr style="background: var(--bg); border-bottom: 2px solid var(--border);">
+              <th class="group-task-col" style="display: none; padding: 1rem 0.75rem; text-align: center; width: 42px;">
+                <input type="checkbox" id="selectAllGroupCerts" onchange="toggleSelectAllGroupCerts(this)" title="Select / Deselect All" style="width: 16px; height: 16px; cursor: pointer;">
+              </th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Certificate #</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Party (Company)</th>
               <th style="padding: 1rem; text-align: left; font-weight: 600;">Site Location</th>
@@ -396,6 +408,9 @@ $certs = $stmt->fetchAll();
                 $isOverdue = strtotime($cert['next_due_date']) < time();
               ?>
                 <tr style="border-bottom: 1px solid var(--border); transition: background 0.2s;">
+                  <td class="group-task-col" style="display: none; padding: 1rem 0.75rem; text-align: center;">
+                    <input type="checkbox" class="group-cert-checkbox" value="<?= (int)$cert['id'] ?>" onchange="updateGroupTaskSelection()" style="width: 16px; height: 16px; cursor: pointer;">
+                  </td>
                   <td style="padding: 1rem; font-weight: 600;"><?= htmlspecialchars($cert['cert_number']) ?></td>
                   <td style="padding: 1rem;"><?= htmlspecialchars($cert['party_name']) ?></td>
                   <td style="padding: 1rem; font-size: 0.9rem; color: var(--text-mid);"><?= htmlspecialchars($cert['site_location'] ?: 'N/A') ?></td>
@@ -499,6 +514,54 @@ function showLoaderSuccess(msg) {
   }
 }
 
+let isGroupTaskMode = false;
+
+function toggleGroupTaskMode() {
+  isGroupTaskMode = !isGroupTaskMode;
+  const btn = document.getElementById('groupTaskToggleBtn');
+  const badge = document.getElementById('groupTaskCountBadge');
+  const cols = document.querySelectorAll('.group-task-col');
+
+  cols.forEach(el => {
+    el.style.display = isGroupTaskMode ? '' : 'none';
+  });
+
+  if (isGroupTaskMode) {
+    btn.style.background = '#0d9488';
+    btn.style.color = '#ffffff';
+    btn.textContent = '✓ Group Task Active';
+    if (badge) badge.style.display = 'inline-block';
+    updateGroupTaskSelection();
+  } else {
+    btn.style.background = '';
+    btn.style.color = '#0d9488';
+    btn.textContent = '☑️ Group Task';
+    if (badge) badge.style.display = 'none';
+  }
+}
+
+function toggleSelectAllGroupCerts(masterCheckbox) {
+  const checkboxes = document.querySelectorAll('.group-cert-checkbox');
+  checkboxes.forEach(cb => {
+    cb.checked = masterCheckbox.checked;
+  });
+  updateGroupTaskSelection();
+}
+
+function updateGroupTaskSelection() {
+  const checkboxes = document.querySelectorAll('.group-cert-checkbox');
+  const checkedCount = Array.from(checkboxes).filter(cb => cb.checked).length;
+  const badge = document.getElementById('groupTaskCountBadge');
+  if (badge) {
+    badge.textContent = `${checkedCount} Selected`;
+  }
+  const selectAll = document.getElementById('selectAllGroupCerts');
+  if (selectAll && checkboxes.length > 0) {
+    selectAll.checked = checkedCount === checkboxes.length;
+    selectAll.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
+  }
+}
+
 async function fetchFilteredCertificatesData() {
   const currentParams = new URLSearchParams(window.location.search);
   currentParams.set('_t', Date.now()); // Prevent browser GET caching
@@ -527,6 +590,16 @@ async function fetchFilteredCertificatesData() {
 
   if (!certs || !Array.isArray(certs)) {
     throw new Error(`No certificates found in response (${result.message || 'unknown error'})`);
+  }
+
+  if (isGroupTaskMode) {
+    const selectedIds = new Set(
+      Array.from(document.querySelectorAll('.group-cert-checkbox:checked')).map(cb => String(cb.value))
+    );
+    if (selectedIds.size === 0) {
+      throw new Error('Please select at least one certificate checkbox for Group Task.');
+    }
+    certs = certs.filter(c => selectedIds.has(String(c.id)));
   }
 
   return certs;
