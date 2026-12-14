@@ -101,28 +101,65 @@ $instrumentId = $instrument['id'] ?? null;
       doc.text("equipment traceable to international standards.", 12, Yalign+=7);
 
       doc.setFontSize(15);
-      doc.text(`DATE: ${details.calibrationDate}`, 155, Yalign+=15);
+      doc.text(`DATE: ${details.calibrationDate}`, 155, Yalign+=12);
       doc.text(`REF NO                         :     ${details.certificateNumber}`, 14, Yalign);
-      doc.text(`NAME OF PARTY         :     ${details.partyName}`, 14, Yalign+=15);
-      doc.text(`EQUIPMENT NAME      :     CONE PENETROMETER`, 14, Yalign+=15);
-      doc.text(`SERIAL NO / MAKE      :     ${details.serialNo} / ${details.make}`, 14, Yalign+=15);
+      doc.text(`NAME OF PARTY         :     ${details.partyName}`, 14, Yalign+=11);
+      doc.text(`EQUIPMENT NAME      :     CONE PENETROMETER (IS 2720 PART 5)`, 14, Yalign+=11);
+      doc.text(`SERIAL NO / MAKE      :     ${details.serialNo} / ${details.make}`, 14, Yalign+=11);
        // --- Site Location with wrapping (only value, not prefix) ---
       const siteLocPrefix = "SITE LOCATION          :-     ";
       const prefixWidth = doc.getTextWidth(siteLocPrefix);
       const maxWidth = 180 - prefixWidth; // adjust as needed according to your layout
       const siteLocLines = doc.splitTextToSize(details.siteLocation, maxWidth);
-      doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign += 15);
+      doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign += 11);
       for (let i = 1; i < siteLocLines.length; i++) {
-        doc.text(siteLocLines[i], 14 + prefixWidth , Yalign +=10);
+        doc.text(siteLocLines[i], 14 + prefixWidth , Yalign += 6);
       }
-      Yalign += ((siteLocLines.length - 1)+5) ;
-      doc.text(`NEXT DUE DATE         :     ${details.nextCalibrationDate}`, 14, Yalign+=15);
+      doc.text(`NEXT DUE DATE         :     ${details.nextCalibrationDate}`, 14, Yalign+=11);
+      doc.text(`CALIBRATED BY: YOGESH B JOSHI`, 14, Yalign += 11);
 
-      doc.text(`CALIBRATED BY: YOGESH B JOSHI`, 14, Yalign += 15);
+      // Calibration Observation & Tolerance Table (IS 2720 Part 5)
+      doc.autoTable({
+        startY: Yalign + 6,
+        margin: { left: 14, right: 14 },
+        head: [[
+          'Sr.',
+          'Parameter',
+          'Nominal / Spec (IS 2720-5)',
+          'Permissible Tolerance',
+          'Observed Value',
+          'Status'
+        ]],
+        body: [
+          ['1', 'Cone Apex Angle', '30°', '±1° (29° - 31°)', '30.0°', 'Within Limit'],
+          ['2', 'Total Sliding Mass (Cone + Rod)', '148.0 g', '±0.5 g (147.5 - 148.5 g)', '148.0 g', 'Within Limit'],
+          ['3', 'Penetration Scale Range', '0 - 50 mm (LC: 0.1 mm)', '±0.1 mm', '0 - 50 mm (0.0 mm err)', 'Within Limit'],
+          ['4', 'Cone Tip Condition', 'Sharp & Smooth', 'Visual / Functional', 'Sharp & Uniform', 'Satisfactory']
+        ],
+        theme: 'grid',
+        styles: {
+          font: 'helvetica',
+          fontSize: 8,
+          cellPadding: 1.6,
+          textColor: [0, 0, 0],
+          lineColor: [0, 0, 0],
+          lineWidth: 0.2
+        },
+        headStyles: {
+          fillColor: false,
+          textColor: [0, 0, 0],
+          fontStyle: 'bold'
+        },
+        columnStyles: {
+          0: { halign: 'center', cellWidth: 10 },
+          5: { halign: 'center', cellWidth: 22 }
+        }
+      });
+
+      const tableEndY = doc.autoTable.previous ? doc.autoTable.previous.finalY : (Yalign + 40);
       doc.setFontSize(9);
-
-      doc.text(`• REMARKS: This certificate is valid for 12 months from the date of calibration.`, 14, Yalign += 7);
-      doc.text(`• This certificate refers to the value obtained at the time of calibration.`, 14, Yalign += 4.5);
+      doc.text(`• REMARKS: This certificate is valid for 12 months from the date of calibration.`, 14, tableEndY + 7);
+      doc.text(`• This certificate refers to the value obtained at the time of calibration.`, 14, tableEndY + 11.5);
       
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10.5);

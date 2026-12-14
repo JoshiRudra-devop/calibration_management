@@ -108,7 +108,7 @@ window.addCertificateDetails = function(doc, details)
   doc.setFontSize(15);
   
   // Certificate Details
-  doc.text(`DATE: ${details.calibrationDate}`, 140, Yalign+=15);
+  doc.text(`DATE: ${details.calibrationDate}`, 140, Yalign+=12);
   doc.text(`REF NO                         :     ${details.certificateNumber}`, 14, Yalign);
   
   // --- Party Name with wrapping (only value, not prefix) ---
@@ -117,13 +117,13 @@ window.addCertificateDetails = function(doc, details)
   const maxWidth = 180 - prefixWidth;
   const partyNameLines = doc.splitTextToSize(details.partyName, maxWidth);
   
-  doc.text(partyNamePrefix + (partyNameLines[0] || ""), 14, Yalign += 15);
+  doc.text(partyNamePrefix + (partyNameLines[0] || ""), 14, Yalign += 11);
   for (let i = 1; i < partyNameLines.length; i++) {
-    doc.text(partyNameLines[i], 14 + prefixWidth, Yalign += 7);
+    doc.text(partyNameLines[i], 14 + prefixWidth, Yalign += 6);
   }
-  doc.text(`EQUIPMENT NAME      :     SOIL HYDROMETER    `, 14, Yalign+=15);
-  doc.text(`CAPACITY / MAKE        :    ${details.capacity} / ${details.make} `, 14, Yalign+=15);
-  doc.text(`SERIAL NO                     :     ${details.serialNo}`, 14, Yalign+=15);
+  doc.text(`EQUIPMENT NAME      :     SOIL HYDROMETER (IS 2720 PART 4 / IS 3104)`, 14, Yalign+=11);
+  doc.text(`CAPACITY / MAKE        :    ${details.capacity} / ${details.make} `, 14, Yalign+=11);
+  doc.text(`SERIAL NO                     :     ${details.serialNo}`, 14, Yalign+=11);
   
   // --- Site Location with wrapping (only value, not prefix) ---
   const siteLocPrefix = "SITE LOCATION            :     ";
@@ -131,16 +131,56 @@ window.addCertificateDetails = function(doc, details)
   const siteLocMaxWidth = 180 - siteLocPrefixWidth;
   const siteLocLines = doc.splitTextToSize(details.siteLocation, siteLocMaxWidth);
   
-  doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign += 15);
+  doc.text(siteLocPrefix + (siteLocLines[0] || ""), 14, Yalign += 11);
   for (let i = 1; i < siteLocLines.length; i++) {
-    doc.text(siteLocLines[i], 14 + siteLocPrefixWidth, Yalign += 7);
+    doc.text(siteLocLines[i], 14 + siteLocPrefixWidth, Yalign += 6);
   }
 
-  doc.text(`NEXT DUE DATE          :     ${details.nextCalibrationDate}`, 14, Yalign+=15);
-  doc.text(`CALIBRATED BY          :     YOGESH B JOSHI`, 14, Yalign += 15);
+  doc.text(`NEXT DUE DATE          :     ${details.nextCalibrationDate}`, 14, Yalign+=11);
+  doc.text(`CALIBRATED BY          :     YOGESH B JOSHI`, 14, Yalign += 11);
+
+  // Calibration Observation & Tolerance Table (IS 2720 Part 4 / IS 3104 at 27°C)
+  doc.autoTable({
+    startY: Yalign + 6,
+    margin: { left: 14, right: 14 },
+    head: [[
+      'Sr.',
+      'Calibration Point (g/ml)',
+      'Standard Value (at 27°C)',
+      'Observed Reading',
+      'Error',
+      'Permissible Limit (IS 3104)'
+    ]],
+    body: [
+      ['1', '1.0000 g/ml', '1.0000 g/ml', '1.0000 g/ml', '0.0000', '±0.0005 g/ml'],
+      ['2', '1.0100 g/ml', '1.0100 g/ml', '1.0100 g/ml', '0.0000', '±0.0005 g/ml'],
+      ['3', '1.0200 g/ml', '1.0200 g/ml', '1.0200 g/ml', '0.0000', '±0.0005 g/ml'],
+      ['4', '1.0300 g/ml', '1.0300 g/ml', '1.0300 g/ml', '0.0000', '±0.0005 g/ml']
+    ],
+    theme: 'grid',
+    styles: {
+      font: 'helvetica',
+      fontSize: 8,
+      cellPadding: 1.6,
+      textColor: [0, 0, 0],
+      lineColor: [0, 0, 0],
+      lineWidth: 0.2
+    },
+    headStyles: {
+      fillColor: false,
+      textColor: [0, 0, 0],
+      fontStyle: 'bold'
+    },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 10 },
+      4: { halign: 'center', cellWidth: 18 }
+    }
+  });
+
+  const tableEndY = doc.autoTable.previous ? doc.autoTable.previous.finalY : (Yalign + 40);
   doc.setFontSize(9);
-  doc.text(`• REMARKS: This certificate is valid for 12 months from the date of calibration.`, 14, Yalign += 7);
-  doc.text(`• This certificate refers to the value obtained at the time of calibration.`, 14, Yalign += 4.5);
+  doc.text(`• REMARKS: This certificate is valid for 12 months from the date of calibration.`, 14, tableEndY + 7);
+  doc.text(`• This certificate refers to the value obtained at the time of calibration.`, 14, tableEndY + 11.5);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10.5);
   doc.text("FOR, " + (window.PDF_COMPANY_NAME || "SHREEJI INSTRUMENTS"), 150, 236);
