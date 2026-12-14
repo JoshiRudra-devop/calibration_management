@@ -258,17 +258,23 @@ if (!empty($_FILES['pdf_file']['tmp_name'])) {
     if (substr($raw, 0, 5) !== '%PDF-') {
         jsonResponse(false, 'Only PDF files are allowed.', [], 422);
     }
+    $uploadError = '';
     try {
         $result      = cloudinaryUpload($raw, $certNumber, true, $cloudinaryFolder);
         $pdfUrl      = $result['url'];
         $pdfPublicId = $result['public_id'];
     } catch (Throwable $e) {
-        error_log('Cloudinary upload error: ' . $e->getMessage());
+        $uploadError = $e->getMessage();
+        error_log('Cloudinary upload error: ' . $uploadError);
     }
 }
 
 if (($hasNumberedPages || $pdfPageCount !== false) && !$pdfUrl) {
-    jsonResponse(false, 'The certificate PDF could not be uploaded. Please retry.', [], 502);
+    $msg = 'The certificate PDF could not be uploaded. Please retry.';
+    if (!empty($uploadError)) {
+        $msg .= ' (' . $uploadError . ')';
+    }
+    jsonResponse(false, $msg, [], 502);
 }
 
 // Prepared form_data above before Cloudinary check
