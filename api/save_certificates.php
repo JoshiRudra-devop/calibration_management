@@ -213,8 +213,8 @@ if ($isUpdate && !empty($existingCert['pdf_url']) && empty($_FILES['pdf_file']['
 if (!function_exists('sanitizeCloudinarySegment')) {
     function sanitizeCloudinarySegment(string $name): string {
         $clean = preg_replace('/[\\\\:*?"<>|]/', '_', $name);
-        $clean = preg_replace('/\s+/', ' ', $clean);
-        $clean = trim($clean, " \t\n\r\0\x0B.");
+        $clean = preg_replace('/\s+/u', ' ', $clean);
+        $clean = preg_replace('/^[\s.]+|[\s.]+$/u', '', $clean);
         return $clean !== '' ? $clean : 'Unknown';
     }
 }
@@ -223,6 +223,7 @@ $cloudinaryFolder = 'shreeji_certificates/' . sanitizeCloudinarySegment($instrLa
 if (!empty($siteLocation)) {
     $cloudinaryFolder .= '/' . sanitizeCloudinarySegment($siteLocation);
 }
+$cloudinaryFolder = rtrim($cloudinaryFolder, " \t\n\r\0\x0B/");
 
 define('PDF_MAX_BYTES', 50 * 1024 * 1024); // 50 MB
 
