@@ -16,7 +16,8 @@ require_once __DIR__ . '/config.php';
 function cloudinaryUpload(string $filePathOrData, string $publicId, bool $isRawData = false, string $folderPath = 'shreeji_certificates'): array
 {
     $timestamp = time();
-    $folder    = $folderPath;
+    $folder    = preg_replace('/\s*\/\s*/u', '/', trim($folderPath));
+    $folder    = rtrim($folder, " \t\n\r\0\x0B/");
 
     // Build signature
     $params = [
