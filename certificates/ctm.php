@@ -93,12 +93,33 @@ $instrumentId = $instrument['id'] ?? null;
       </div>
       <div class="form-group">
         <label for="ring">PROVIRING WANT TO SELECT:</label>
-        <select id="ring" onchange="window.showInputBoxes()">
-          <option value="">SELECT PROVIRING</option>
-          <option value='1000KN'>1000 KN</option>
-          <option value='2000KN'>2000 KN</option>
-          <option value='2000KN new'>2000 KN NEW</option>
-        </select>
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <select id="ring" onchange="window.showInputBoxes()">
+            <option value="">SELECT PROVIRING</option>
+            <option value='1000KN'>1000 KN</option>
+            <option value='2000KN'>2000 KN</option>
+            <option value='2000KN new'>2000 KN NEW</option>
+          </select>
+          <div id="ctmModeSlider" style="display: inline-flex; background: #e2e8f0; border-radius: 8px; padding: 3px; gap: 3px;">
+            <button type="button" id="ctmModeDefaultBtn" onclick="setCtmEntryMode('default')" style="border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; background: #0f766e; color: #fff;">Default (10 Values)</button>
+            <button type="button" id="ctmModeManualBtn" onclick="setCtmEntryMode('manual')" style="border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; background: transparent; color: #334155;">Manual Entry (3 Cols)</button>
+          </div>
+        </div>
+      </div>
+      <div id="manualReadingContainer" style="display: none; margin: 12px 0; padding: 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px;">
+        <div style="font-weight: 700; color: #0f766e; margin-bottom: 8px; font-size: 13px;">Manual Entry (3 Sets + Auto Average)</div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+          <thead>
+            <tr style="background: #e2e8f0;">
+              <th style="padding: 6px; border: 1px solid #cbd5e1;">Load (KN)</th>
+              <th style="padding: 6px; border: 1px solid #cbd5e1;">1st Set (KN)</th>
+              <th style="padding: 6px; border: 1px solid #cbd5e1;">2nd Set (KN)</th>
+              <th style="padding: 6px; border: 1px solid #cbd5e1;">3rd Set (KN)</th>
+              <th style="padding: 6px; border: 1px solid #cbd5e1;">Average (KN)</th>
+            </tr>
+          </thead>
+          <tbody id="manualReadingBody"></tbody>
+        </table>
       </div>
       <div class="READING-container">
             <div id="reading1000" class="READING-container" style="display: none;">
@@ -241,6 +262,61 @@ $instrumentId = $instrument['id'] ?? null;
     // redeclaring it here throws "Identifier 'pdfSaved' has already been declared",
     // which is a parse-time SyntaxError that silently kills this entire <script> block.
 
+    window.ctmEntryMode = 'default';
+
+    window.setCtmEntryMode = function(mode) {
+      window.ctmEntryMode = (mode === 'manual') ? 'manual' : 'default';
+      const defBtn = document.getElementById('ctmModeDefaultBtn');
+      const manBtn = document.getElementById('ctmModeManualBtn');
+      if (defBtn && manBtn) {
+        if (window.ctmEntryMode === 'default') {
+          defBtn.style.background = '#0f766e';
+          defBtn.style.color = '#fff';
+          manBtn.style.background = 'transparent';
+          manBtn.style.color = '#334155';
+        } else {
+          manBtn.style.background = '#0f766e';
+          manBtn.style.color = '#fff';
+          defBtn.style.background = 'transparent';
+          defBtn.style.color = '#334155';
+        }
+      }
+      window.showInputBoxes();
+    };
+
+    window.updateManualRowAvg = function(rowIdx) {
+      const v1 = parseFloat(document.getElementById(`m_s1_${rowIdx}`)?.value);
+      const v2 = parseFloat(document.getElementById(`m_s2_${rowIdx}`)?.value);
+      const v3 = parseFloat(document.getElementById(`m_s3_${rowIdx}`)?.value);
+      const avgEl = document.getElementById(`m_avg_${rowIdx}`);
+      if (!avgEl) return;
+      const nums = [v1, v2, v3].filter(n => !isNaN(n));
+      avgEl.textContent = nums.length === 3 ? ((v1 + v2 + v3) / 3).toFixed(2) : (nums.length > 0 ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2) : '—');
+    };
+
+    window.renderManualGrid = function(option) {
+      const tbody = document.getElementById('manualReadingBody');
+      if (!tbody) return;
+      const loads = (option === '1000KN')
+        ? ["100", "200", "300", "400", "500", "600", "700", "800", "900", "1000"]
+        : ["200", "400", "600", "800", "1000", "1200", "1400", "1600", "1800", "2000"];
+      const existing = loads.map((_, idx) => ({
+        s1: document.getElementById(`m_s1_${idx}`)?.value || '',
+        s2: document.getElementById(`m_s2_${idx}`)?.value || '',
+        s3: document.getElementById(`m_s3_${idx}`)?.value || ''
+      }));
+      tbody.innerHTML = loads.map((ld, idx) => `
+        <tr>
+          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 600; text-align: center;">${ld}</td>
+          <td style="padding: 4px; border: 1px solid #cbd5e1;"><input type="text" id="m_s1_${idx}" value="${existing[idx].s1}" oninput="updateManualRowAvg(${idx})" style="width: 100%; padding: 4px; box-sizing: border-box;"></td>
+          <td style="padding: 4px; border: 1px solid #cbd5e1;"><input type="text" id="m_s2_${idx}" value="${existing[idx].s2}" oninput="updateManualRowAvg(${idx})" style="width: 100%; padding: 4px; box-sizing: border-box;"></td>
+          <td style="padding: 4px; border: 1px solid #cbd5e1;"><input type="text" id="m_s3_${idx}" value="${existing[idx].s3}" oninput="updateManualRowAvg(${idx})" style="width: 100%; padding: 4px; box-sizing: border-box;"></td>
+          <td id="m_avg_${idx}" style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 700; text-align: center; color: #0f766e;">—</td>
+        </tr>
+      `).join('');
+      loads.forEach((_, idx) => updateManualRowAvg(idx));
+    };
+
     window.showInputBoxes = function() {
       var ringSelect = document.getElementById("ring");
       if (!ringSelect) return;
@@ -248,17 +324,26 @@ $instrumentId = $instrument['id'] ?? null;
       var option1Inputs = document.getElementById("reading1000");
       var option2Inputs = document.getElementById("reading2000");
       var option3Inputs = document.getElementById("reading2000new");
+      var manualContainer = document.getElementById("manualReadingContainer");
       
       if (option1Inputs) option1Inputs.style.display = "none";
       if (option2Inputs) option2Inputs.style.display = "none";
       if (option3Inputs) option3Inputs.style.display = "none";
+      if (manualContainer) manualContainer.style.display = "none";
       
-      if (option === "1000KN") {
-          if (option1Inputs) option1Inputs.style.display = "flex";
-      } else if (option === "2000KN") {
-          if (option2Inputs) option2Inputs.style.display = "flex";
-      } else if (option === "2000KN new") {
-          if (option3Inputs) option3Inputs.style.display = "flex";
+      if (!option) return;
+
+      if (window.ctmEntryMode === 'manual') {
+        window.renderManualGrid(option);
+        if (manualContainer) manualContainer.style.display = "block";
+      } else {
+        if (option === "1000KN") {
+            if (option1Inputs) option1Inputs.style.display = "flex";
+        } else if (option === "2000KN") {
+            if (option2Inputs) option2Inputs.style.display = "flex";
+        } else if (option === "2000KN new") {
+            if (option3Inputs) option3Inputs.style.display = "flex";
+        }
       }
     };
     
@@ -370,6 +455,12 @@ $instrumentId = $instrument['id'] ?? null;
         const el = document.getElementById(`i3${i}`);
         inputs2000new.push(el ? el.value : '');
       }
+      const manualSets = { set1: [], set2: [], set3: [] };
+      for (let idx = 0; idx < 10; idx++) {
+        manualSets.set1.push(document.getElementById(`m_s1_${idx}`)?.value || '');
+        manualSets.set2.push(document.getElementById(`m_s2_${idx}`)?.value || '');
+        manualSets.set3.push(document.getElementById(`m_s3_${idx}`)?.value || '');
+      }
       return {
         certificateNumber: document.getElementById("certificateNumber").value,
         calibrationDate: document.getElementById("calibrationDate").value.split("-").reverse().join("/"),
@@ -381,12 +472,30 @@ $instrumentId = $instrument['id'] ?? null;
         serialNo: document.getElementById("serialNo").value,
         capacity: document.getElementById("capacity").value,
         nextCalibrationDate: document.getElementById("nextCalibrationDate").value.split("-").reverse().join("/"),
+        ctmEntryMode: window.ctmEntryMode || 'default',
+        manualSets: manualSets,
         inputs1000: inputs1000,
         inputs2000: inputs2000,
         inputs2000new: inputs2000new,
         saveentry: `CTM_${document.getElementById("make").value}_${document.getElementById("serialNo").value || "Unknown"}`
       };
     };
+
+    function getCtmCellText(details, defaultArr, rowIdx, colIdx) {
+      if (details.ctmEntryMode === 'manual' && details.manualSets) {
+        const s1 = details.manualSets.set1?.[rowIdx] || '';
+        const s2 = details.manualSets.set2?.[rowIdx] || '';
+        const s3 = details.manualSets.set3?.[rowIdx] || '';
+        if (colIdx === 2) return s1;
+        if (colIdx === 3) return s2;
+        if (colIdx === 4) return s3;
+        if (colIdx === 5) {
+          const nums = [parseFloat(s1), parseFloat(s2), parseFloat(s3)].filter(n => !isNaN(n));
+          return nums.length === 3 ? ((nums[0] + nums[1] + nums[2]) / 3).toFixed(2) : (nums.length > 0 ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(2) : '');
+        }
+      }
+      return (defaultArr && defaultArr[rowIdx]) ? defaultArr[rowIdx] : '';
+    }
 
     window.addCertificateDetails = function(doc, details) {
       details = details || {};
@@ -471,7 +580,7 @@ $instrumentId = $instrument['id'] ?? null;
             let textValue = "";
             if (j === 0) textValue = fixedValuesColumn1[i];
             else if (j === 1) textValue = fixedValuesColumn2[i];
-            else textValue = (details.inputs1000 && details.inputs1000[i]) ? details.inputs1000[i] : "";
+            else textValue = getCtmCellText(details, details.inputs1000, i, j);
 
             const textWidth = doc.getTextWidth(textValue);
             const centeredX = x + (cellWidth - textWidth) / 2;
@@ -513,7 +622,7 @@ $instrumentId = $instrument['id'] ?? null;
             let textValue = "";
             if (j === 0) textValue = fixedValuesColumn1[i];
             else if (j === 1) textValue = fixedValuesColumn2[i];
-            else textValue = (details.inputs2000 && details.inputs2000[i]) ? details.inputs2000[i] : "";
+            else textValue = getCtmCellText(details, details.inputs2000, i, j);
 
             const textWidth = doc.getTextWidth(textValue);
             const centeredX = x + (cellWidth - textWidth) / 2;
@@ -555,7 +664,7 @@ $instrumentId = $instrument['id'] ?? null;
             let textValue = "";
             if (j === 0) textValue = fixedValuesColumn1[i];
             else if (j === 1) textValue = fixedValuesColumn2[i];
-            else textValue = (details.inputs2000new && details.inputs2000new[i]) ? details.inputs2000new[i] : "";
+            else textValue = getCtmCellText(details, details.inputs2000new, i, j);
 
             const textWidth = doc.getTextWidth(textValue);
             const centeredX = x + (cellWidth - textWidth) / 2;
